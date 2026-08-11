@@ -1,4 +1,5 @@
 import CircuiteFoundation
+import CircuiteFoundationFoundation
 import ElectricalSignoffCore
 import ElectricalSignoffEngine
 import Foundation
@@ -14,7 +15,7 @@ struct FoundationIntegrationTests {
 
     @Test("electrical report artifacts use the shared Foundation identity")
     func artifactReferenceUsesFoundationIdentity() throws {
-        let reference = try makeArtifact(
+        let binding = try makeArtifact(
             id: "electrical-report",
             path: ".xcircuite/runs/run-1/electrical/report.json",
             role: .output,
@@ -24,13 +25,14 @@ struct FoundationIntegrationTests {
             byteCount: 64
         )
 
-        #expect(reference.id.rawValue == "electrical-report")
-        #expect(reference.locator.location.value == ".xcircuite/runs/run-1/electrical/report.json")
-        #expect(reference.locator.role == .output)
-        #expect(reference.locator.kind == .report)
-        #expect(reference.locator.format == .json)
-        #expect(reference.digest.hexadecimalValue == String(repeating: "a", count: 64))
-        #expect(reference.byteCount == 64)
+        #expect(binding.logicalID == "electrical-report")
+        #expect(binding.sourcePath == ".xcircuite/runs/run-1/electrical/report.json")
+        #expect(binding.reference.id == binding.availability.artifactID)
+        #expect(binding.descriptor.role == .output)
+        #expect(binding.descriptor.kind == .report)
+        #expect(binding.descriptor.format == .json)
+        #expect(binding.reference.digest.hexadecimalValue == String(repeating: "a", count: 64))
+        #expect(binding.reference.byteCount == 64)
     }
 
     @Test("invalid project paths are rejected by the Foundation location")
@@ -55,8 +57,7 @@ struct FoundationIntegrationTests {
             kind: .report,
             format: .json,
             hexadecimalDigest: String(repeating: "b", count: 64),
-            byteCount: 16,
-            producer: childProducer
+            byteCount: 16
         )
         let instant = Date(timeIntervalSince1970: 100)
         let childProvenance = try ExecutionProvenance(
@@ -85,12 +86,12 @@ struct FoundationIntegrationTests {
             summary: "Review the retained electrical evidence.",
             detail: "entity=M1"
         )
-        let axisResult = ElectricalSignoffResult(
+        let axisResult = try ElectricalSignoffResult(
             schemaVersion: ElectricalSignoffRunResult.currentSchemaVersion,
             runID: "run-1",
             status: .completed,
             diagnostics: [diagnostic],
-            artifacts: [report],
+            artifactBindings: [report],
             provenance: childProvenance,
             payload: ElectricalSignoffPayload(
                 violationCount: 0,
@@ -109,7 +110,7 @@ struct FoundationIntegrationTests {
                 )
             )
         )
-        let result = ElectricalSignoffRunResult(
+        let result = try ElectricalSignoffRunResult(
             runID: "run-1",
             status: .completed,
             axisResults: [.erc: axisResult],
@@ -124,16 +125,42 @@ struct FoundationIntegrationTests {
         #expect(result.diagnostics[0].severity == .warning)
         #expect(result.diagnostics[0].detail == "entity=M1")
 
-        var incompleteAxisResult = axisResult
-        incompleteAxisResult.payload.analysisCoverage = .unassessed
-        let incompleteResult = ElectricalSignoffRunResult(
-            runID: "run-1",
-            status: .completed,
-            axisResults: [.erc: incompleteAxisResult],
-            provenance: provenance
+        let incompletePayload = ElectricalSignoffPayload(
+            violationCount: axisResult.payload.violationCount,
+            axis: axisResult.payload.axis,
+            provenance: axisResult.payload.provenance,
+            analysisCoverage: .unassessed
         )
         #expect(throws: ElectricalSignoffError.self) {
-            try incompleteResult.validate()
+            _ = try ElectricalSignoffResult(
+                schemaVersion: ElectricalSignoffRunResult.currentSchemaVersion,
+                runID: axisResult.runID,
+                status: axisResult.status,
+                diagnostics: axisResult.diagnostics,
+                artifactBindings: axisResult.artifactBindings,
+                provenance: axisResult.provenance,
+                payload: incompletePayload
+            )
+        }
+
+        let blockedAxisResult = try ElectricalSignoffResult(
+            schemaVersion: ElectricalSignoffRunResult.currentSchemaVersion,
+            runID: axisResult.runID,
+            status: .blocked,
+            diagnostics: axisResult.diagnostics,
+            provenance: axisResult.provenance,
+            payload: ElectricalSignoffPayload(
+                violationCount: 0,
+                axis: .erc
+            )
+        )
+        #expect(throws: ElectricalSignoffError.self) {
+            _ = try ElectricalSignoffRunResult(
+                runID: "run-1",
+                status: .completed,
+                axisResults: [.erc: blockedAxisResult],
+                provenance: provenance
+            )
         }
     }
 }
@@ -146,22 +173,25 @@ private func makeArtifact(
     format: ArtifactFormat,
     hexadecimalDigest: String,
     byteCount: UInt64,
-    producer: ProducerIdentity? = nil
-) throws -> ArtifactReference {
-    try ArtifactReference(
-        id: ArtifactID(rawValue: id),
-        locator: ArtifactLocator(
-            location: ArtifactLocation(workspaceRelativePath: path),
-            role: role,
-            kind: kind,
-            format: format
-        ),
+) throws -> ElectricalArtifactBinding {
+    let reference = try ArtifactReference(
         digest: ContentDigest(
             algorithm: .sha256,
             hexadecimalValue: hexadecimalDigest
         ),
         byteCount: byteCount,
-        producer: producer
+        descriptor: ArtifactDescriptor(role: role, kind: kind, format: format)
+    )
+    return try ElectricalArtifactBinding(
+        logicalID: id,
+        reference: reference,
+        availability: .local(
+            artifactID: reference.id,
+            rootID: FileSystemElectricalArtifactReader.defaultRootID,
+            relativePath: ArtifactRelativePath(
+                segments: path.split(separator: "/").map(String.init)
+            )
+        )
     )
 }
 

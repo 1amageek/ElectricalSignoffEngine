@@ -2,7 +2,8 @@
 
 ## Completed foundation
 
-- Direct CircuiteFoundation engine conformance and canonical artifacts.
+- Direct CircuiteFoundation engine conformance, location-independent content
+  identity, execution-scoped availability bindings, and canonical artifacts.
 - Native power-integrity, ERC, ESD, latch-up, and aging implementations.
 - Canonical topology loading and extraction with typed integrity failures.
 - Multi-corner execution with PDK-scoped process rules.

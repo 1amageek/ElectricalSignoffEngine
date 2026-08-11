@@ -46,6 +46,31 @@ public struct ElectricalSignoffCorpusReport: Sendable, Hashable, Codable {
         self.failureCodes = failureCodes.sorted()
     }
 
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            corpusID: try container.decode(String.self, forKey: .corpusID),
+            corpusVersion: try container.decode(String.self, forKey: .corpusVersion),
+            pdkDigest: try container.decode(String.self, forKey: .pdkDigest),
+            runID: try container.decodeIfPresent(String.self, forKey: .runID),
+            implementationID: try container.decode(String.self, forKey: .implementationID),
+            generatedAt: try container.decode(Date.self, forKey: .generatedAt),
+            completed: try container.decode(Bool.self, forKey: .completed),
+            passed: try container.decode(Bool.self, forKey: .passed),
+            observationMaturity: try container.decode(
+                ElectricalSignoffObservationMaturity.self,
+                forKey: .observationMaturity
+            ),
+            caseResults: try container.decode(
+                [ElectricalSignoffCorpusCaseResult].self,
+                forKey: .caseResults
+            ),
+            failureCodes: try container.decode([String].self, forKey: .failureCodes),
+            schemaVersion: try container.decode(Int.self, forKey: .schemaVersion)
+        )
+        try validate()
+    }
+
     public var caseCount: Int { caseResults.count }
     public var matchedCaseCount: Int { caseResults.filter(\.passed).count }
     public var oracleCaseCount: Int { caseResults.filter { $0.oracle != nil }.count }
@@ -82,5 +107,20 @@ public struct ElectricalSignoffCorpusReport: Sendable, Hashable, Codable {
         guard Set(failureCodes).count == failureCodes.count else {
             throw ElectricalSignoffCorpusError.invalidSpec("corpus report failure codes must be unique")
         }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case corpusID
+        case corpusVersion
+        case pdkDigest
+        case runID
+        case implementationID
+        case generatedAt
+        case completed
+        case passed
+        case observationMaturity
+        case caseResults
+        case failureCodes
     }
 }

@@ -1,21 +1,25 @@
-import Foundation
-import CryptoKit
 import CircuiteFoundation
+import CircuiteFoundationCrypto
+import CircuiteFoundationFoundation
+import Foundation
 import LogicIR
-import PowerIntent
 import PDKCore
-import PhysicalDesignCore
 import PEXCore
 import PEXParsers
+import PhysicalDesignCore
+import PowerIntent
 
 public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoading {
-    public let projectRoot: URL
-    public let verifyIntegrity: Bool
-    private let artifactAccess = ElectricalArtifactAccess()
+    private let artifactReader: any ElectricalArtifactReading
 
-    public init(projectRoot: URL, verifyIntegrity: Bool = true) {
-        self.projectRoot = projectRoot.standardizedFileURL
-        self.verifyIntegrity = verifyIntegrity
+    public init(artifactReader: any ElectricalArtifactReading) {
+        self.artifactReader = artifactReader
+    }
+
+    public init(projectRoot: URL) {
+        self.init(
+            artifactReader: FileSystemElectricalArtifactReader(rootURL: projectRoot)
+        )
     }
 
     public func load(request: ElectricalSignoffRequest) async throws -> ElectricalTopologySourceBundle {
@@ -25,76 +29,79 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
                 "canonical extraction requires topologyProfileArtifact with electrical characterization rules"
             )
         }
-
-        let references = try uniqueReferences(for: request, profileReference: profileReference)
-        for reference in references {
-            try verify(reference)
-        }
-
-        let designReference = request.design.artifact
-        let designData = try read(designReference, source: "design")
-        let physicalData = try read(request.physicalDesign.layoutArtifact, source: "physical-design")
-        let pdkData = try read(request.pdk.manifest, source: "pdk")
-        let profileData = try read(profileReference, source: "topology-profile")
         guard let processRuleReference = request.processRuleArtifact else {
             throw ElectricalSignoffError.insufficientTopology(
                 "canonical extraction requires a PDK-scoped processRuleArtifact"
             )
         }
-        let processRuleData = try read(processRuleReference, source: "process-rules")
 
-        guard designReference.format == .json else {
-            throw ElectricalSignoffError.unsupportedSourceFormat(
-                source: "design",
-                format: designReference.format.rawValue
-            )
-        }
-        guard request.physicalDesign.layoutArtifact.format == .json else {
-            throw ElectricalSignoffError.unsupportedSourceFormat(
-                source: "physical-design",
-                format: request.physicalDesign.layoutArtifact.format.rawValue
-            )
-        }
-        guard request.pdk.manifest.format == .json else {
-            throw ElectricalSignoffError.unsupportedSourceFormat(
-                source: "pdk",
-                format: request.pdk.manifest.format.rawValue
-            )
-        }
+        let sourceData = try await readAll(request.inputBindings)
+        let designData = try read(
+            request.design.artifact,
+            source: "design",
+            from: sourceData
+        )
+        let physicalData = try read(
+            request.physicalDesign.layoutArtifact.reference,
+            source: "physical-design",
+            from: sourceData
+        )
+        let pdkData = try read(request.pdk.manifest, source: "pdk", from: sourceData)
+        let profileData = try read(profileReference, source: "topology-profile", from: sourceData)
+        let processRuleData = try read(processRuleReference, source: "process-rules", from: sourceData)
 
         let design: LogicDesignSnapshot
         do {
             design = try LogicDesignSnapshotCodec.decode(designData)
         } catch {
-            throw ElectricalSignoffError.malformedTopology("design snapshot decode failed: \(error.localizedDescription)")
+            throw ElectricalSignoffError.malformedTopology(
+                "design snapshot decode failed: \(error.localizedDescription)"
+            )
         }
         let physicalDesign: PhysicalDesignSnapshot
         do {
-            physicalDesign = try PhysicalDesignJSONCodec().decode(PhysicalDesignSnapshot.self, from: physicalData)
+            physicalDesign = try PhysicalDesignJSONCodec().decode(
+                PhysicalDesignSnapshot.self,
+                from: physicalData
+            )
         } catch {
-            throw ElectricalSignoffError.malformedTopology("physical design snapshot decode failed: \(error.localizedDescription)")
+            throw ElectricalSignoffError.malformedTopology(
+                "physical design snapshot decode failed: \(error.localizedDescription)"
+            )
         }
         let pdk: PDKManifest
         do {
             pdk = try PDKManifestCodec.decode(data: pdkData)
         } catch {
-            throw ElectricalSignoffError.malformedTopology("PDK manifest decode failed: \(error.localizedDescription)")
+            throw ElectricalSignoffError.malformedTopology(
+                "PDK manifest decode failed: \(error.localizedDescription)"
+            )
         }
         let profile: ElectricalTopologyExtractionProfile
         do {
-            profile = try JSONDecoder().decode(ElectricalTopologyExtractionProfile.self, from: profileData)
+            profile = try JSONDecoder().decode(
+                ElectricalTopologyExtractionProfile.self,
+                from: profileData
+            )
         } catch {
-            throw ElectricalSignoffError.malformedTopology("topology extraction profile decode failed: \(error.localizedDescription)")
+            throw ElectricalSignoffError.malformedTopology(
+                "topology extraction profile decode failed: \(error.localizedDescription)"
+            )
         }
         let processRules: ElectricalProcessRuleSet
         do {
-            processRules = try JSONDecoder().decode(ElectricalProcessRuleSet.self, from: processRuleData)
+            processRules = try JSONDecoder().decode(
+                ElectricalProcessRuleSet.self,
+                from: processRuleData
+            )
         } catch {
-            throw ElectricalSignoffError.malformedTopology("process rule set decode failed: \(error.localizedDescription)")
+            throw ElectricalSignoffError.malformedTopology(
+                "process rule set decode failed: \(error.localizedDescription)"
+            )
         }
 
-        let powerIntent = try loadPowerIntent(request: request)
-        let parasitic = try loadParasitic(request: request)
+        let powerIntent = try loadPowerIntent(request: request, from: sourceData)
+        let parasitic = try loadParasitic(request: request, from: sourceData)
         try validateSourceIdentity(
             request: request,
             design: design,
@@ -114,68 +121,64 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
             parasitic: parasitic,
             profile: profile,
             processRules: processRules,
-            sourceReferences: references
+            sourceBindings: request.inputBindings
         )
     }
 
-    private func verify(_ reference: ArtifactReference) throws {
-        do {
-            try artifactAccess.validate(
-                reference,
-                relativeTo: projectRoot,
-                verifyIntegrity: verifyIntegrity
-            )
-        } catch let error as ElectricalArtifactAccessError {
-            throw electricalError(for: reference, error: error)
-        } catch {
-            throw ElectricalSignoffError.artifactIntegrity(
-                path: reference.path,
-                status: "unreadable-artifact",
-                message: error.localizedDescription
-            )
+    private func readAll(
+        _ bindings: [ElectricalArtifactBinding]
+    ) async throws -> [ArtifactReference: Data] {
+        var result: [ArtifactReference: Data] = [:]
+        for binding in bindings where result[binding.reference] == nil {
+            do {
+                result[binding.reference] = try await artifactReader.data(for: binding)
+            } catch {
+                throw ElectricalSignoffError.artifactIntegrity(
+                    path: binding.materializationDescription,
+                    status: "verified-read-failed",
+                    message: error.localizedDescription
+                )
+            }
         }
+        return result
     }
 
-    private func read(_ reference: ArtifactReference, source: String) throws -> Data {
-        guard reference.format == .json else {
+    private func read(
+        _ reference: ArtifactReference,
+        source: String,
+        from sourceData: [ArtifactReference: Data]
+    ) throws -> Data {
+        guard reference.descriptor.format == .json else {
             throw ElectricalSignoffError.unsupportedSourceFormat(
                 source: source,
-                format: reference.format.rawValue
+                format: reference.descriptor.format.rawValue
             )
         }
-        let url: URL
-        do {
-            url = try artifactAccess.resolveURL(
-                for: reference,
-                relativeTo: projectRoot
-            )
-        } catch {
-            throw ElectricalSignoffError.artifactIntegrity(
-                path: reference.path,
-                status: "invalid-path",
-                message: error.localizedDescription
+        guard let data = sourceData[reference] else {
+            throw ElectricalSignoffError.missingArtifactBinding(
+                identity: reference.id.description
             )
         }
-        do {
-            return try Data(contentsOf: url)
-        } catch {
-            throw ElectricalSignoffError.malformedTopology("\(source) artifact read failed: \(error.localizedDescription)")
-        }
+        return data
     }
 
-    private func loadPowerIntent(request: ElectricalSignoffRequest) throws -> PowerIntentDesign? {
+    private func loadPowerIntent(
+        request: ElectricalSignoffRequest,
+        from sourceData: [ArtifactReference: Data]
+    ) throws -> PowerIntentDesign? {
         guard let powerIntent = request.powerIntent else {
             return nil
         }
-        let reference = powerIntent.artifact
-        let data = try read(reference, source: "power-intent")
+        let data = try read(powerIntent.artifact, source: "power-intent", from: sourceData)
         do {
             return try JSONDecoder().decode(PowerIntentDesign.self, from: data)
         } catch let directError {
             do {
                 let payload = try JSONDecoder().decode(PowerIntentParsingPayload.self, from: data)
                 guard let intent = payload.intent else {
-                    throw ElectricalSignoffError.malformedTopology("power-intent payload contains no parsed design")
+                    throw ElectricalSignoffError.malformedTopology(
+                        "power-intent payload contains no parsed design"
+                    )
                 }
                 return intent
             } catch {
@@ -186,13 +189,20 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
         }
     }
 
-    private func loadParasitic(request: ElectricalSignoffRequest) throws -> ParasiticIR? {
+    private func loadParasitic(
+        request: ElectricalSignoffRequest,
+        from sourceData: [ArtifactReference: Data]
+    ) throws -> ParasiticIR? {
         guard let reference = request.parasitics else {
             return nil
         }
-        switch reference.format {
+        guard let data = sourceData[reference] else {
+            throw ElectricalSignoffError.missingArtifactBinding(
+                identity: reference.id.description
+            )
+        }
+        switch reference.descriptor.format {
         case .json:
-            let data = try read(reference, source: "parasitic")
             do {
                 return try JSONDecoder().decode(ParasiticIR.self, from: data)
             } catch {
@@ -201,54 +211,77 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
                 )
             }
         case .spef:
-            let url = try resolve(reference, source: "parasitic")
-            let raw = PEXRawOutput(
-                format: .spef,
-                fileURLs: [url],
-                metadata: ["source": "electrical-signoff"]
-            )
-            let context = PEXParseContext(
-                cornerID: PEXCornerID(request.configuration.operatingCondition.pdkCornerID),
-                runID: deterministicPEXRunID(for: request.runID),
-                topCell: request.physicalDesign.topCell,
-                technology: nil,
-                options: .default
-            )
-            do {
-                let ir = try SPEFPEXParser().parse(raw, context: context)
-                let validation = ParasiticIRValidator().validate(ir)
-                guard validation.isValid else {
-                    throw ElectricalSignoffError.malformedTopology(
-                        "SPEF lowered to invalid ParasiticIR: \(validation.errors.map { String(describing: $0) }.joined(separator: "; "))"
-                    )
-                }
-                return ir
-            } catch let error as ElectricalSignoffError {
-                throw error
-            } catch {
-                throw ElectricalSignoffError.malformedTopology(
-                    "SPEF parse or lowering failed: \(error.localizedDescription)"
-                )
-            }
+            return try parseSPEF(data, request: request)
         default:
             throw ElectricalSignoffError.unsupportedSourceFormat(
                 source: "parasitic",
-                format: reference.format.rawValue
+                format: reference.descriptor.format.rawValue
             )
         }
     }
 
-    private func resolve(_ reference: ArtifactReference, source: String) throws -> URL {
+    private func parseSPEF(
+        _ data: Data,
+        request: ElectricalSignoffRequest
+    ) throws -> ParasiticIR {
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "electrical-spef-\(UUID().uuidString)",
+            directoryHint: .isDirectory
+        )
+        let fileURL = directory.appending(path: "input.spef")
         do {
-            return try artifactAccess.resolveURL(
-                for: reference,
-                relativeTo: projectRoot
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: false
             )
+            try data.write(to: fileURL, options: .atomic)
         } catch {
-            throw ElectricalSignoffError.artifactIntegrity(
-                path: reference.path,
-                status: "invalid-path",
-                message: "\(source) artifact path could not be resolved: \(error.localizedDescription)"
+            throw ElectricalSignoffError.malformedTopology(
+                "verified SPEF snapshot creation failed: \(error.localizedDescription)"
+            )
+        }
+
+        do {
+            let raw = PEXRawOutput(
+                format: .spef,
+                fileURLs: [fileURL],
+                metadata: ["source": "electrical-signoff-verified-snapshot"]
+            )
+            let context = PEXParseContext(
+                cornerID: PEXCornerID(request.configuration.operatingCondition.pdkCornerID),
+                runID: try deterministicPEXRunID(for: request.runID),
+                topCell: request.physicalDesign.topCell,
+                technology: nil,
+                options: .default
+            )
+            let ir = try SPEFPEXParser().parse(raw, context: context)
+            let validation = ParasiticIRValidator().validate(ir)
+            guard validation.isValid else {
+                throw ElectricalSignoffError.malformedTopology(
+                    "SPEF lowered to invalid ParasiticIR: \(validation.errors.map { String(describing: $0) }.joined(separator: "; "))"
+                )
+            }
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                throw ElectricalSignoffError.malformedTopology(
+                    "verified SPEF snapshot cleanup failed: \(error.localizedDescription)"
+                )
+            }
+            return ir
+        } catch let primaryError {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch let cleanupError {
+                throw ElectricalSignoffError.malformedTopology(
+                    "SPEF processing failed: \(primaryError); snapshot cleanup failed: \(cleanupError)"
+                )
+            }
+            if let electricalError = primaryError as? ElectricalSignoffError {
+                throw electricalError
+            }
+            throw ElectricalSignoffError.malformedTopology(
+                "SPEF parse or lowering failed: \(primaryError.localizedDescription)"
             )
         }
     }
@@ -300,11 +333,15 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
         }
         let manifestCornerIDs = Set(pdk.corners.map(\.cornerID))
         guard !manifestCornerIDs.isEmpty else {
-            throw ElectricalSignoffError.insufficientTopology("PDK manifest contains no declared electrical corners")
+            throw ElectricalSignoffError.insufficientTopology(
+                "PDK manifest contains no declared electrical corners"
+            )
         }
         guard Set(processRules.cornerRules.map(\.cornerID)).count == processRules.cornerRules.count,
               processRules.cornerRules.allSatisfy({ manifestCornerIDs.contains($0.cornerID) }) else {
-            throw ElectricalSignoffError.insufficientTopology("process rules are outside the declared PDK corner scope")
+            throw ElectricalSignoffError.insufficientTopology(
+                "process rules are outside the declared PDK corner scope"
+            )
         }
         for condition in request.configuration.operatingConditions {
             guard processRules.ruleSet(for: condition.pdkCornerID) != nil else {
@@ -323,12 +360,17 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
                 )
             }
             guard !powerIntent.domains.isEmpty || !powerIntent.supplySets.isEmpty else {
-                throw ElectricalSignoffError.insufficientTopology("power-intent artifact contains no domains or supply sets")
+                throw ElectricalSignoffError.insufficientTopology(
+                    "power-intent artifact contains no domains or supply sets"
+                )
             }
         }
     }
 
-    private func pdkIdentityMatches(request: ElectricalSignoffRequest, pdk: PDKManifest) -> Bool {
+    private func pdkIdentityMatches(
+        request: ElectricalSignoffRequest,
+        pdk: PDKManifest
+    ) -> Bool {
         request.pdk.manifest.digest.algorithm == .sha256
             && request.pdk.manifest.digest.hexadecimalValue.caseInsensitiveCompare(
                 request.pdk.digest
@@ -337,88 +379,21 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
             && pdk.version == request.pdk.version
     }
 
-    private func electricalError(
-        for reference: ArtifactReference,
-        error: ElectricalArtifactAccessError
-    ) -> ElectricalSignoffError {
-        let status: String
-        switch error {
-        case .invalidReference:
-            status = "invalid-location"
-        case .missingArtifact:
-            status = "missing-file"
-        case .notRegularFile:
-            status = "not-regular-file"
-        case .integrityFailure:
-            status = "integrity-failure"
-        }
-        return ElectricalSignoffError.artifactIntegrity(
-            path: reference.path,
-            status: status,
-            message: error.localizedDescription
-        )
-    }
-
-    private func uniqueReferences(
-        for request: ElectricalSignoffRequest,
-        profileReference: ArtifactReference
-    ) throws -> [ArtifactReference] {
-        var references = request.inputs
-        references.append(request.design.artifact)
-        references.append(request.physicalDesign.layoutArtifact)
-        references.append(request.pdk.manifest)
-        if let powerIntent = request.powerIntent {
-            references.append(powerIntent.artifact)
-        }
-        if let parasitics = request.parasitics {
-            references.append(parasitics)
-        }
-        references.append(profileReference)
-        if let processRuleArtifact = request.processRuleArtifact {
-            references.append(processRuleArtifact)
-        }
-
-        var referencesByPath: [String: ArtifactReference] = [:]
-        var unique: [ArtifactReference] = []
-        for reference in references {
-            if let existing = referencesByPath[reference.path] {
-                guard compatibleArtifactReferences(existing, reference) else {
-                    throw ElectricalSignoffError.conflictingArtifactReferences(path: reference.path)
-                }
-                continue
-            }
-            referencesByPath[reference.path] = reference
-            unique.append(reference)
-        }
-        return unique
-    }
-
-    private func compatibleArtifactReferences(
-        _ lhs: ArtifactReference,
-        _ rhs: ArtifactReference
-    ) -> Bool {
-        guard lhs.format == rhs.format else { return false }
-        if lhs.digest != rhs.digest {
-            return false
-        }
-        if lhs.byteCount != rhs.byteCount {
-            return false
-        }
-        return true
-    }
-
-    private func deterministicPEXRunID(for runID: String) -> PEXRunID {
-        let digest = SHA256.hash(data: Data(runID.utf8)).map { String(format: "%02x", $0) }.joined()
+    private func deterministicPEXRunID(for runID: String) throws -> PEXRunID {
+        let digest = try SHA256ContentDigester().digest(data: Data(runID.utf8))
+        let hexadecimal = digest.hexadecimalValue
         let uuidText = [
-            String(digest.prefix(8)),
-            String(digest.dropFirst(8).prefix(4)),
-            "4\(String(digest.dropFirst(12).prefix(3)))",
-            "8\(String(digest.dropFirst(15).prefix(3)))",
-            String(digest.dropFirst(18).prefix(12)),
+            String(hexadecimal.prefix(8)),
+            String(hexadecimal.dropFirst(8).prefix(4)),
+            "4\(String(hexadecimal.dropFirst(12).prefix(3)))",
+            "8\(String(hexadecimal.dropFirst(15).prefix(3)))",
+            String(hexadecimal.dropFirst(18).prefix(12)),
         ].joined(separator: "-")
-        if let uuid = UUID(uuidString: uuidText) {
-            return PEXRunID(uuid)
+        guard let uuid = UUID(uuidString: uuidText) else {
+            throw ElectricalSignoffError.invalidConfiguration(
+                "deterministic PEX run identity could not be formed"
+            )
         }
-        return PEXRunID(UUID())
+        return PEXRunID(uuid)
     }
 }

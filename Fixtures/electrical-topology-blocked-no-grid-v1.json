@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "designDigest": "design-fixture-v1",
-  "pdkDigest": "pdk-fixture-v1",
+  "pdkDigest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
   "layoutDigest": "layout-fixture-v1",
   "topCell": "fixture_top",
   "nodes": [{"id": "vdd-source", "netID": "VDD"}],

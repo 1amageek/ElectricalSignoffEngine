@@ -1,5 +1,6 @@
 import Foundation
 import CircuiteFoundation
+import CircuiteFoundationFoundation
 
 public struct ElectricalSignoffExecutionSupport: Sendable {
     public let loader: any ElectricalTopologyLoading
@@ -24,14 +25,13 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
 
     public init(
         projectRoot: URL = URL(filePath: FileManager.default.currentDirectoryPath),
-        verifyIntegrity: Bool = true,
         artifactStore: (any ElectricalArtifactStoring)? = nil,
         clock: any ElectricalClock = SystemElectricalClock(),
         implementationVersion: String = "1.0.0",
         implementationBuild: String? = nil
     ) {
         self.init(
-            loader: LocalElectricalTopologyLoader(projectRoot: projectRoot, verifyIntegrity: verifyIntegrity),
+            loader: LocalElectricalTopologyLoader(projectRoot: projectRoot),
             artifactStore: artifactStore ?? InMemoryElectricalArtifactStore(),
             clock: clock,
             implementationVersion: implementationVersion,
@@ -71,19 +71,24 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
             throw ElectricalSignoffError.artifactPersistence("report encoding failed: \(error.localizedDescription)")
         }
         let producer = try producer(axis: axis)
-        let artifact = try await artifactStore.store(
+        let artifactBinding = try await artifactStore.store(
             data: data,
             artifactID: artifactID(axis: axis, cornerID: payload.cornerID),
             runID: request.runID,
-            axis: axis,
-            producer: producer
+            axis: axis
         )
-        return ElectricalSignoffResult(
+        let persistedData = try await artifactStore.data(for: artifactBinding)
+        guard persistedData == data else {
+            throw ElectricalSignoffError.artifactPersistence(
+                "persisted report does not match the submitted content"
+            )
+        }
+        return try ElectricalSignoffResult(
             schemaVersion: ElectricalSignoffRequest.currentSchemaVersion,
             runID: request.runID,
             status: .completed,
             diagnostics: try diagnostics(from: payload.findings),
-            artifacts: [artifact],
+            artifactBindings: [artifactBinding],
             provenance: try provenance(
                 axis: axis,
                 request: request,
@@ -101,7 +106,7 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
         startedAt: Date
     ) throws -> ElectricalSignoffResult {
         let diagnostic = try diagnostic(for: error, severity: .error)
-        return ElectricalSignoffResult(
+        return try ElectricalSignoffResult(
             schemaVersion: ElectricalSignoffRequest.currentSchemaVersion,
             runID: request.runID,
             status: .blocked,
@@ -128,7 +133,7 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
         startedAt: Date
     ) throws -> ElectricalSignoffResult {
         let diagnostic = try diagnostic(for: error, severity: .error)
-        return ElectricalSignoffResult(
+        return try ElectricalSignoffResult(
             schemaVersion: ElectricalSignoffRequest.currentSchemaVersion,
             runID: request.runID,
             status: .failed,
@@ -155,7 +160,7 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
             pdkDigest: input.topology.pdkDigest,
             parasiticDigest: input.topology.parasiticDigest,
             topCell: input.topology.topCell,
-            inputArtifactIDs: input.verifiedReferences.map(\.artifactID)
+            inputArtifactIDs: input.verifiedReferences.map { $0.id.description }
         )
     }
 
@@ -260,7 +265,8 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
         case .insufficientTopology: return "electrical.topology.insufficient-semantics"
         case .invalidConfiguration: return "electrical.configuration.invalid"
         case .invalidRequest: return "electrical.request.invalid"
-        case .conflictingArtifactReferences: return "electrical.input.conflicting-reference"
+        case .missingArtifactBinding: return "electrical.input.binding-missing"
+        case .conflictingArtifactBindings: return "electrical.input.binding-conflict"
         case .invalidExecutionResult: return "electrical.execution.result-invalid"
         case .artifactPersistence: return "electrical.artifact.persistence-failed"
         }

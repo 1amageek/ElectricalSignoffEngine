@@ -2,6 +2,7 @@ import Foundation
 import ElectricalSignoffCore
 import ElectricalSignoffEvidence
 import CircuiteFoundation
+import CircuiteFoundationFoundation
 
 func makeTestOracleObservation(
     oracleID: String,
@@ -30,9 +31,9 @@ func makeTestOracleObservation(
         violationCount: violationCount,
         diagnosticCodes: diagnosticCodes,
         metrics: metrics,
-        inputArtifacts: [input],
-        artifacts: [output],
-        evidenceArtifact: output
+        inputBindings: [input],
+        artifactBindings: [output],
+        evidenceBinding: output
     )
 }
 
@@ -40,19 +41,28 @@ private func makeOracleArtifact(
     id: String,
     path: String,
     role: ArtifactRole
-) throws -> ArtifactReference {
-    ArtifactReference(
-        id: try ArtifactID(rawValue: id),
-        locator: ArtifactLocator(
-            location: try ArtifactLocation(workspaceRelativePath: path),
-            role: role,
-            kind: .report,
-            format: .json
-        ),
+) throws -> ElectricalArtifactBinding {
+    let reference = try ArtifactReference(
         digest: try ContentDigest(
             algorithm: .sha256,
             hexadecimalValue: String(repeating: "d", count: 64)
         ),
-        byteCount: 1
+        byteCount: 1,
+        descriptor: ArtifactDescriptor(
+            role: role,
+            kind: .report,
+            format: .json
+        )
+    )
+    return try ElectricalArtifactBinding(
+        logicalID: id,
+        reference: reference,
+        availability: .local(
+            artifactID: reference.id,
+            rootID: ArtifactRootID(rawValue: "electrical-signoff-test"),
+            relativePath: ArtifactRelativePath(
+                segments: path.split(separator: "/").map(String.init)
+            )
+        )
     )
 }

@@ -26,33 +26,55 @@ struct ArtifactStoreTests {
     func inMemoryStorageRejectsDuplicatesAndConflicts() async throws {
         let store = InMemoryElectricalArtifactStore()
         let data = Data("first".utf8)
-        let producer = try producer()
         let reference = try await store.store(
             data: data,
             artifactID: "report",
             runID: "run-1",
-            axis: .erc,
-            producer: producer
+            axis: .erc
         )
-        #expect(reference.path == "electrical-signoff/run-1/erc/report.json")
+        #expect(reference.sourcePath == "electrical-signoff/run-1/erc/report.json")
 
-        await #expect(throws: ElectricalArtifactStoreError.duplicateArtifact(reference.path)) {
+        await #expect(throws: ElectricalArtifactStoreError.duplicateArtifact(reference.sourcePath)) {
             _ = try await store.store(
                 data: data,
                 artifactID: "report",
                 runID: "run-1",
-                axis: .erc,
-                producer: producer
+                axis: .erc
             )
         }
-        await #expect(throws: ElectricalArtifactStoreError.conflictingArtifact(reference.path)) {
+        await #expect(throws: ElectricalArtifactStoreError.conflictingArtifact(reference.sourcePath)) {
             _ = try await store.store(
                 data: Data("second".utf8),
                 artifactID: "report",
                 runID: "run-1",
-                axis: .erc,
-                producer: producer
+                axis: .erc
             )
+        }
+    }
+
+    @Test("in-memory storage rejects foreign availability")
+    func inMemoryStorageRejectsForeignAvailability() async throws {
+        let store = InMemoryElectricalArtifactStore()
+        let binding = try await store.store(
+            data: Data("first".utf8),
+            artifactID: "report",
+            runID: "run-1",
+            axis: .erc
+        )
+        let foreignBinding = try ElectricalArtifactBinding(
+            logicalID: binding.logicalID,
+            reference: binding.reference,
+            availability: .local(
+                artifactID: binding.reference.id,
+                rootID: try ArtifactRootID(rawValue: "foreign-store"),
+                relativePath: ArtifactRelativePath(
+                    segments: binding.sourcePath.split(separator: "/").map(String.init)
+                )
+            )
+        )
+
+        await #expect(throws: ElectricalArtifactAccessError.self) {
+            _ = try await store.data(for: foreignBinding)
         }
     }
 
@@ -65,34 +87,54 @@ struct ArtifactStoreTests {
             namespace: .electricalSignoff
         )
         let data = Data("first".utf8)
-        let producer = try producer()
         let reference = try await store.store(
             data: data,
             artifactID: "report",
             runID: "run-1",
-            axis: .erc,
-            producer: producer
+            axis: .erc
         )
-        #expect(reference.path == "electrical-signoff/run-1/erc/report.json")
-        #expect(try Data(contentsOf: root.appending(path: reference.path)) == data)
+        #expect(reference.sourcePath == "electrical-signoff/run-1/erc/report.json")
+        #expect(try Data(contentsOf: root.appending(path: reference.sourcePath)) == data)
 
-        await #expect(throws: ElectricalArtifactStoreError.duplicateArtifact(reference.path)) {
+        await #expect(throws: ElectricalArtifactStoreError.duplicateArtifact(reference.sourcePath)) {
             _ = try await store.store(
                 data: data,
                 artifactID: "report",
                 runID: "run-1",
-                axis: .erc,
-                producer: producer
+                axis: .erc
             )
         }
-        await #expect(throws: ElectricalArtifactStoreError.conflictingArtifact(reference.path)) {
+        await #expect(throws: ElectricalArtifactStoreError.conflictingArtifact(reference.sourcePath)) {
             _ = try await store.store(
                 data: Data("second".utf8),
                 artifactID: "report",
                 runID: "run-1",
-                axis: .erc,
-                producer: producer
+                axis: .erc
             )
+        }
+    }
+
+    @Test("local storage rejects tampered content")
+    func localStorageRejectsTamperedContent() async throws {
+        let root = try temporaryDirectory(named: "tampered")
+        defer { removeTemporaryDirectory(root) }
+        let store = try LocalElectricalArtifactStore(
+            artifactRoot: root,
+            namespace: .electricalSignoff
+        )
+        let binding = try await store.store(
+            data: Data("first".utf8),
+            artifactID: "report",
+            runID: "run-1",
+            axis: .erc
+        )
+        try Data("other".utf8).write(
+            to: root.appending(path: binding.sourcePath),
+            options: .atomic
+        )
+
+        await #expect(throws: ElectricalArtifactAccessError.self) {
+            _ = try await store.data(for: binding)
         }
     }
 
@@ -112,8 +154,6 @@ struct ArtifactStoreTests {
             artifactRoot: root,
             namespace: .electricalSignoff
         )
-        let producer = try producer()
-
         await #expect(throws: ElectricalArtifactStoreError.symbolicLinkInPath(
             root.appending(path: "electrical-signoff").path(percentEncoded: false)
         )) {
@@ -121,8 +161,7 @@ struct ArtifactStoreTests {
                 data: Data("data".utf8),
                 artifactID: "report",
                 runID: "run-1",
-                axis: .erc,
-                producer: producer
+                axis: .erc
             )
         }
     }
@@ -140,7 +179,6 @@ struct ArtifactStoreTests {
             artifactRoot: root,
             namespace: .electricalSignoff
         )
-        let producer = try producer()
         try FileManager.default.createSymbolicLink(at: root, withDestinationURL: outside)
 
         await #expect(throws: ElectricalArtifactStoreError.rootIsSymbolicLink(
@@ -150,8 +188,7 @@ struct ArtifactStoreTests {
                 data: Data("data".utf8),
                 artifactID: "report",
                 runID: "run-1",
-                axis: .erc,
-                producer: producer
+                axis: .erc
             )
         }
     }
@@ -161,15 +198,6 @@ struct ArtifactStoreTests {
             .appending(path: "electrical-artifact-store-\(name)-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
-    }
-
-    private func producer() throws -> ProducerIdentity {
-        try ProducerIdentity(
-            kind: .engine,
-            identifier: "electrical-signoff.erc",
-            version: "1.0.0",
-            build: String(repeating: "a", count: 64)
-        )
     }
 
     private func removeTemporaryDirectory(_ url: URL) {

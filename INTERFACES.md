@@ -15,13 +15,16 @@ errors; cancellation remains cancellation.
 
 ## Artifact boundary
 
-Requests consume `ArtifactReference` values. The topology source loader verifies
-path containment, digest, byte count, identity, and schema before decoding. It
-does not guess an unrelated JSON input as topology.
+Requests consume `ElectricalArtifactBinding` values that pair a
+location-independent `ArtifactReference` with one execution-scoped
+`ArtifactAvailability`. The topology source loader verifies root containment,
+bounded reads, digest, byte count, identity, schema, and fallible session close
+before decoding. It does not guess an unrelated JSON input as topology.
 
 `ElectricalSignoffResult` and `ElectricalSignoffRunResult` publish Foundation
-artifacts, diagnostics, evidence, and provenance directly. The package does not
-define a projection or parallel file-reference type.
+content references, availability bindings, diagnostics, evidence, and
+provenance directly. Availability is never mixed into content or evidence
+identity.
 
 ## Canonical topology
 

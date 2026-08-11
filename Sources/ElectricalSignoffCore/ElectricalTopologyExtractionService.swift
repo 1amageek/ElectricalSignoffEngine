@@ -12,11 +12,10 @@ public struct ElectricalTopologyExtractionService: Sendable {
         self.extractor = extractor
     }
 
-    public init(projectRoot: URL, verifyIntegrity: Bool = true) {
+    public init(projectRoot: URL) {
         self.init(
             sourceLoader: LocalElectricalTopologySourceLoader(
-                projectRoot: projectRoot,
-                verifyIntegrity: verifyIntegrity
+                projectRoot: projectRoot
             )
         )
     }

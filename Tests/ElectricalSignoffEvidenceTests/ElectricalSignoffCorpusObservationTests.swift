@@ -7,6 +7,8 @@ import LogicIR
 import PDKCore
 import PhysicalDesignCore
 import CircuiteFoundation
+import CircuiteFoundationCrypto
+import CircuiteFoundationFoundation
 
 @Suite("Electrical signoff corpus observations")
 struct ElectricalSignoffEvidenceTests {
@@ -16,7 +18,7 @@ struct ElectricalSignoffEvidenceTests {
         let spec = ElectricalSignoffCorpusSpec(
             corpusID: "electrical-fixture",
             corpusVersion: "1",
-            pdkDigest: "pdk-digest",
+            pdkDigest: testCase.request.pdk.digest,
             cases: [testCase]
         )
         let report = try await ElectricalSignoffCorpusRunner(
@@ -37,7 +39,7 @@ struct ElectricalSignoffEvidenceTests {
         let spec = ElectricalSignoffCorpusSpec(
             corpusID: "electrical-fixture",
             corpusVersion: "1",
-            pdkDigest: "pdk-digest",
+            pdkDigest: testCase.request.pdk.digest,
             requireExternalOracleEvidence: true,
             cases: [testCase]
         )
@@ -57,7 +59,7 @@ struct ElectricalSignoffEvidenceTests {
         let spec = ElectricalSignoffCorpusSpec(
             corpusID: "electrical-fixture",
             corpusVersion: "1",
-            pdkDigest: "pdk-digest",
+            pdkDigest: testCase.request.pdk.digest,
             requireExternalOracleEvidence: true,
             cases: [testCase]
         )
@@ -100,25 +102,53 @@ struct ElectricalSignoffEvidenceTests {
 
     private func makeCase() throws -> ElectricalSignoffCorpusCase {
         let reference = try ArtifactReference(
-            id: ArtifactID(rawValue: "fixture"),
-            locator: ArtifactLocator(
-                location: ArtifactLocation(workspaceRelativePath: "fixture.json"),
-                role: .input,
-                kind: .other,
-                format: .json
-            ),
             digest: ContentDigest(
                 algorithm: .sha256,
                 hexadecimalValue: String(repeating: "a", count: 64)
             ),
-            byteCount: 1
+            byteCount: 1,
+            descriptor: ArtifactDescriptor(
+                role: .input,
+                kind: .layout,
+                format: .json
+            )
+        )
+        let availability = ArtifactAvailability.local(
+            artifactID: reference.id,
+            rootID: try ArtifactRootID(rawValue: "electrical-signoff-test"),
+            relativePath: try ArtifactRelativePath(segments: ["fixture.json"])
+        )
+        let binding = try ElectricalArtifactBinding(
+            logicalID: "fixture",
+            reference: reference,
+            availability: availability
+        )
+        let physicalBinding = try PhysicalDesignArtifactBinding(
+            logicalID: "fixture-layout",
+            reference: reference,
+            availability: availability
         )
         let request = ElectricalSignoffRequest(
             runID: "corpus-run",
-            inputs: [reference],
+            inputBindings: [binding],
             design: LogicDesignReference(artifact: reference, topDesignName: "top", designDigest: "design"),
-            physicalDesign: PhysicalDesignReference(layoutArtifact: reference, topCell: "top", layoutDigest: "layout"),
-            pdk: PDKReference(manifest: reference, processID: "fixture", version: "1", digest: "pdk-digest"),
+            physicalDesign: PhysicalDesignReference(
+                layoutArtifact: physicalBinding,
+                topCell: "top",
+                layoutDigest: "layout"
+            ),
+            pdk: PDKReference(
+                manifest: reference,
+                manifestLocator: ArtifactLocator(
+                    location: try ArtifactLocation(workspaceRelativePath: "fixture.json"),
+                    role: .input,
+                    kind: .technology,
+                    format: .json
+                ),
+                processID: "fixture",
+                version: "1",
+                digest: reference.digest.hexadecimalValue
+            ),
             configuration: ElectricalSignoffConfiguration(requiredAxes: [.erc])
         )
         return ElectricalSignoffCorpusCase(
@@ -164,17 +194,51 @@ private struct StubElectricalSignoffEngine: ElectricalSignoffExecuting {
             startedAt: Date(timeIntervalSince1970: 1),
             completedAt: Date(timeIntervalSince1970: 1)
         )
-        let results = Dictionary(uniqueKeysWithValues: axes.map { axis in
+        let results = try Dictionary(uniqueKeysWithValues: axes.map { axis in
             let payload = ElectricalSignoffPayload(
                 violationCount: 0,
                 axis: axis,
                 metrics: [ElectricalSignoffPayload.Metric(name: "erc-violations", value: 0, unit: "count")],
+                provenance: ElectricalSignoffPayload.Provenance(
+                    designDigest: request.design.designDigest,
+                    layoutDigest: request.physicalDesign.layoutDigest,
+                    pdkDigest: request.pdk.digest,
+                    parasiticDigest: request.parasitics?.digest.hexadecimalValue,
+                    topCell: request.physicalDesign.topCell,
+                    inputArtifactIDs: request.executionInputArtifacts.map { $0.id.description }
+                ),
+                analysisCoverage: .init(
+                    expectedEntityIDs: ["net:fixture"],
+                    analyzedEntityIDs: ["net:fixture"]
+                ),
                 cornerID: request.configuration.operatingCondition.id
             )
-            return (axis, ElectricalSignoffResult(
-                schemaVersion: 1,
+            let artifactData = try JSONEncoder().encode(payload)
+            let artifactReference = try ArtifactReference(
+                digest: try SHA256ContentDigester().digest(data: artifactData),
+                byteCount: UInt64(artifactData.count),
+                descriptor: ArtifactDescriptor(
+                    role: .output,
+                    kind: .report,
+                    format: .json
+                )
+            )
+            let artifactBinding = try ElectricalArtifactBinding(
+                logicalID: "stub-\(axis.rawValue)",
+                reference: artifactReference,
+                availability: .local(
+                    artifactID: artifactReference.id,
+                    rootID: try ArtifactRootID(rawValue: "electrical-stub"),
+                    relativePath: ArtifactRelativePath(
+                        segments: ["stub", "\(axis.rawValue).json"]
+                    )
+                )
+            )
+            return (axis, try ElectricalSignoffResult(
+                schemaVersion: ElectricalSignoffRequest.currentSchemaVersion,
                 runID: request.runID,
                 status: .completed,
+                artifactBindings: [artifactBinding],
                 provenance: provenance,
                 payload: payload
             ))
@@ -193,7 +257,7 @@ private struct StubElectricalSignoffEngine: ElectricalSignoffExecuting {
             startedAt: Date(timeIntervalSince1970: 1),
             completedAt: Date(timeIntervalSince1970: 1)
         )
-        return ElectricalSignoffRunResult(
+        return try ElectricalSignoffRunResult(
             runID: request.runID,
             status: .completed,
             axisResults: results,

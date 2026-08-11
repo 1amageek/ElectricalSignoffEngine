@@ -26,8 +26,10 @@ artifacts.
 
 Execution evidence is fail-closed: every axis records the exact inputs,
 invocation, environment fingerprint, implementation version, and executable
-SHA-256. Output artifacts retain that producer identity, and the aggregate run
-binds all axis producers as supporting tools.
+SHA-256. Output bindings keep location-independent content identity separate
+from execution-scoped availability, while each evidence manifest binds those
+content references to producer provenance. The aggregate run binds all axis
+producers as supporting tools.
 
 Every axis also emits `AnalysisCoverage`, containing the exact expected and
 analyzed entity IDs. A result can be `completed` only when both arrays are
@@ -67,9 +69,10 @@ directory or owns a run ledger.
 
 `ElectricalSignoffExecuting` refines
 `CircuiteFoundation.Engine<ElectricalSignoffRequest, ElectricalSignoffRunResult>`.
-`ElectricalSignoffRunResult` directly exposes `ArtifactReference`,
-`ExecutionProvenance`, `EvidenceManifest`, and `DesignDiagnostic` values.
-Xcircuite invokes the published protocol directly.
+`ElectricalSignoffRunResult` directly exposes `ElectricalArtifactBinding`,
+location-independent `ArtifactReference`, `ExecutionProvenance`,
+`EvidenceManifest`, and `DesignDiagnostic` values. Xcircuite invokes the
+published protocol directly.
 
 `ElectricalSignoffEngine.capability` describes the
 analysis axes implemented by `ElectricalSignoffEngine` and its execution
@@ -122,7 +125,8 @@ for completed analysis with violations or blocked observations, and `1` for
 invalid input or execution failure. Reports are written under
 `<project-root>/artifacts/electrical-signoff/<run-id>/`. Library consumers
 inject the artifact root and namespace appropriate to their runtime.
-`--allow-unverified-inputs` is limited to local exploration.
+There is no unverified-input mode: every required content reference must have
+one exact availability binding and must pass bounded integrity verification.
 
 ## Xcircuite integration
 

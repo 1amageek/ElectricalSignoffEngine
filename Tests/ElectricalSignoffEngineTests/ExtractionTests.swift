@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 import CircuiteFoundation
+import CircuiteFoundationCrypto
+import CircuiteFoundationFoundation
 import LogicIR
 import PowerIntent
 import PDKCore
@@ -42,21 +44,21 @@ struct ExtractionTests {
         let root = URL(filePath: NSTemporaryDirectory()).appending(path: "electrical-extraction-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 
-        let designReference = try ExtractionFixture.write(
+        let designBinding = try ExtractionFixture.write(
             data: try LogicDesignSnapshotCodec.encode(fixture.sources.design),
             path: "design.json",
             kind: .netlist,
             root: root,
             artifactID: "design"
         )
-        let physicalReference = try ExtractionFixture.write(
+        let physicalBinding = try ExtractionFixture.write(
             data: try PhysicalDesignJSONCodec().encode(fixture.sources.physicalDesign),
             path: "physical.json",
             kind: .layout,
             root: root,
             artifactID: "physical"
         )
-        let pdkReference = try ExtractionFixture.write(
+        let pdkBinding = try ExtractionFixture.write(
             data: try PDKManifestCodec.encode(fixture.sources.pdk),
             path: "pdk.json",
             kind: .technology,
@@ -64,12 +66,12 @@ struct ExtractionTests {
             artifactID: "pdk"
         )
         let processRules = ElectricalProcessRuleSet(
-            pdkDigest: pdkReference.digest.hexadecimalValue,
+            pdkDigest: pdkBinding.reference.digest.hexadecimalValue,
             processID: "fixture",
             pdkVersion: "1",
             cornerRules: fixture.sources.processRules?.cornerRules ?? []
         )
-        let processRuleReference = try ExtractionFixture.write(
+        let processRuleBinding = try ExtractionFixture.write(
             data: try JSONEncoder().encode(processRules),
             path: "process-rules.json",
             kind: .technology,
@@ -81,7 +83,7 @@ struct ExtractionTests {
             domains: [PowerDomain(id: "core", name: "core", primarySupplyNet: "VDD")],
             supplySets: [PowerSupplySet(id: "core-supply", name: "core-supply", supplyNets: ["VDD", "VSS"])]
         )
-        let powerIntentReference = try ExtractionFixture.write(
+        let powerIntentBinding = try ExtractionFixture.write(
             data: try JSONEncoder().encode(powerIntent),
             path: "power-intent.json",
             kind: .powerIntent,
@@ -96,14 +98,14 @@ struct ExtractionTests {
             elements: [],
             metadata: [:]
         )
-        let parasiticReference = try ExtractionFixture.write(
+        let parasiticBinding = try ExtractionFixture.write(
             data: try JSONEncoder().encode(parasitic),
             path: "parasitics.json",
             kind: .parasitics,
             root: root,
             artifactID: "parasitics"
         )
-        let profileReference = try ExtractionFixture.write(
+        let profileBinding = try ExtractionFixture.write(
             data: try JSONEncoder().encode(fixture.sources.profile),
             path: "topology-profile.json",
             kind: .other,
@@ -112,30 +114,48 @@ struct ExtractionTests {
         )
         let request = ElectricalSignoffRequest(
             runID: fixture.request.runID,
-            inputs: [designReference, powerIntentReference],
+            inputBindings: [
+                designBinding,
+                physicalBinding,
+                pdkBinding,
+                powerIntentBinding,
+                parasiticBinding,
+                profileBinding,
+                processRuleBinding,
+            ],
             design: LogicDesignReference(
-                artifact: designReference,
+                artifact: designBinding.reference,
                 topDesignName: "top",
                 designDigest: fixture.request.design.designDigest
             ),
             physicalDesign: PhysicalDesignReference(
-                layoutArtifact: physicalReference,
+                layoutArtifact: try PhysicalDesignArtifactBinding(
+                    logicalID: physicalBinding.logicalID,
+                    reference: physicalBinding.reference,
+                    availability: physicalBinding.availability
+                ),
                 topCell: "top",
                 layoutDigest: fixture.request.physicalDesign.layoutDigest
             ),
             pdk: PDKReference(
-                manifest: pdkReference,
+                manifest: pdkBinding.reference,
+                manifestLocator: ArtifactLocator(
+                    location: try ArtifactLocation(workspaceRelativePath: pdkBinding.sourcePath),
+                    role: .input,
+                    kind: .technology,
+                    format: .json
+                ),
                 processID: "fixture",
                 version: "1",
-                digest: pdkReference.digest.hexadecimalValue
+                digest: pdkBinding.reference.digest.hexadecimalValue
             ),
             powerIntent: PowerIntentReference(
-                artifact: powerIntentReference,
+                artifact: powerIntentBinding.reference,
                 designDigest: fixture.request.design.designDigest
             ),
-            parasitics: parasiticReference,
-            topologyProfileArtifact: profileReference,
-            processRuleArtifact: processRuleReference
+            parasitics: parasiticBinding.reference,
+            topologyProfileArtifact: profileBinding.reference,
+            processRuleArtifact: processRuleBinding.reference
         )
 
         let loaded = try await LocalElectricalTopologySourceLoader(projectRoot: root).load(request: request)
@@ -143,8 +163,8 @@ struct ExtractionTests {
         #expect(topology.designDigest == request.design.designDigest)
         #expect(topology.segments.count == 2)
         #expect(loaded.sourceReferences.count == 7)
-        #expect(topology.parasiticDigest == parasiticReference.digest.hexadecimalValue)
-        #expect(topology.powerIntentDigest == powerIntentReference.digest.hexadecimalValue)
+        #expect(topology.parasiticDigest == parasiticBinding.reference.digest.hexadecimalValue)
+        #expect(topology.powerIntentDigest == powerIntentBinding.reference.digest.hexadecimalValue)
 
         let spef = """
         *SPEF \"IEEE 1481-1998\"
@@ -166,7 +186,7 @@ struct ExtractionTests {
         1 VDD:1 VDD:2 10.0000
         *END
         """
-        let spefReference = try ExtractionFixture.write(
+        let spefBinding = try ExtractionFixture.write(
             data: Data(spef.utf8),
             path: "parasitics.spef",
             kind: .parasitics,
@@ -175,12 +195,13 @@ struct ExtractionTests {
             artifactID: "parasitics-spef"
         )
         var spefRequest = request
-        spefRequest.parasitics = spefReference
+        spefRequest.parasitics = spefBinding.reference
+        spefRequest.inputBindings.append(spefBinding)
         let spefLoaded = try await LocalElectricalTopologySourceLoader(projectRoot: root).load(request: spefRequest)
         #expect(spefLoaded.parasitic?.nets.first?.name.value == "VDD")
         #expect(spefLoaded.parasitic?.nets.first?.totalResistanceOhm == 10)
         let spefTopology = try NativeElectricalTopologyExtractor().extract(spefLoaded)
-        #expect(spefTopology.parasiticDigest == spefReference.digest.hexadecimalValue)
+        #expect(spefTopology.parasiticDigest == spefBinding.reference.digest.hexadecimalValue)
         #expect(spefTopology.segments.first {
             $0.id == "seg-vdd"
         }?.resistanceOhm == 10)
@@ -188,7 +209,7 @@ struct ExtractionTests {
             $0.id == "pin:U1:VDD:p-vdd" && $0.netID == "VDD"
         })
 
-        let malformedSPEFReference = try ExtractionFixture.write(
+        let malformedSPEFBinding = try ExtractionFixture.write(
             data: Data("*SPEF \"IEEE 1481-1998\"\n*D_NET".utf8),
             path: "malformed-parasitics.spef",
             kind: .parasitics,
@@ -197,7 +218,8 @@ struct ExtractionTests {
             artifactID: "malformed-parasitics-spef"
         )
         var malformedSPEFRequest = request
-        malformedSPEFRequest.parasitics = malformedSPEFReference
+        malformedSPEFRequest.parasitics = malformedSPEFBinding.reference
+        malformedSPEFRequest.inputBindings.append(malformedSPEFBinding)
         await #expect(throws: ElectricalSignoffError.self) {
             _ = try await LocalElectricalTopologySourceLoader(
                 projectRoot: root
@@ -309,41 +331,59 @@ private struct ExtractionFixture: Sendable {
                 minimumESDResistanceOhm: 1
             )
         )
-        let designReference = try ExtractionFixture.reference(path: "design.json", kind: .netlist, format: .json)
-        let physicalReference = try ExtractionFixture.reference(path: "physical.json", kind: .layout, format: .json)
-        let pdkReference = try ExtractionFixture.reference(path: "pdk.json", kind: .technology, format: .json)
+        let designBinding = try ExtractionFixture.reference(path: "design.json", kind: .netlist, format: .json)
+        let physicalBinding = try ExtractionFixture.reference(path: "physical.json", kind: .layout, format: .json)
+        let pdkBinding = try ExtractionFixture.reference(path: "pdk.json", kind: .technology, format: .json)
+        let profileBinding = try ExtractionFixture.reference(
+            path: "topology-profile.json",
+            kind: .other,
+            format: .json
+        )
+        let processRuleBinding = try ExtractionFixture.reference(
+            path: "process-rules.json",
+            kind: .technology,
+            format: .json
+        )
         let request = ElectricalSignoffRequest(
             runID: "extraction-fixture",
-            inputs: [designReference],
+            inputBindings: [
+                designBinding,
+                physicalBinding,
+                pdkBinding,
+                profileBinding,
+                processRuleBinding,
+            ],
             design: LogicDesignReference(
-                artifact: designReference,
+                artifact: designBinding.reference,
                 topDesignName: "top",
                 designDigest: design.designDigest ?? ""
             ),
             physicalDesign: PhysicalDesignReference(
-                layoutArtifact: physicalReference,
+                layoutArtifact: try PhysicalDesignArtifactBinding(
+                    logicalID: physicalBinding.logicalID,
+                    reference: physicalBinding.reference,
+                    availability: physicalBinding.availability
+                ),
                 topCell: "top",
                 layoutDigest: "layout-fixture"
             ),
             pdk: PDKReference(
-                manifest: pdkReference,
+                manifest: pdkBinding.reference,
+                manifestLocator: ArtifactLocator(
+                    location: try ArtifactLocation(workspaceRelativePath: pdkBinding.sourcePath),
+                    role: .input,
+                    kind: .technology,
+                    format: .json
+                ),
                 processID: "fixture",
                 version: "1",
-                digest: "pdk-fixture"
+                digest: String(repeating: "a", count: 64)
             ),
-            topologyProfileArtifact: try ExtractionFixture.reference(
-                path: "topology-profile.json",
-                kind: .other,
-                format: .json
-            ),
-            processRuleArtifact: try ExtractionFixture.reference(
-                path: "process-rules.json",
-                kind: .technology,
-                format: .json
-            )
+            topologyProfileArtifact: profileBinding.reference,
+            processRuleArtifact: processRuleBinding.reference
         )
         let processRules = ElectricalProcessRuleSet(
-            pdkDigest: "pdk-fixture",
+            pdkDigest: String(repeating: "a", count: 64),
             processID: "fixture",
             pdkVersion: "1",
             cornerRules: [ElectricalProcessRuleSet.CornerRule(
@@ -360,7 +400,7 @@ private struct ExtractionFixture: Sendable {
             parasitic: nil,
             profile: profile,
             processRules: processRules,
-            sourceReferences: []
+            sourceBindings: []
         )
         return ExtractionFixture(request: request, sources: sources)
     }
@@ -372,41 +412,50 @@ private struct ExtractionFixture: Sendable {
         format: ArtifactFormat = .json,
         root: URL,
         artifactID: String
-    ) throws -> ArtifactReference {
+    ) throws -> ElectricalArtifactBinding {
         let url = root.appending(path: path)
         try data.write(to: url)
         let reference = try ArtifactReference(
-            id: ArtifactID(rawValue: artifactID),
-            locator: ArtifactLocator(
-                location: ArtifactLocation(workspaceRelativePath: path),
-                role: .input,
-                kind: kind,
-                format: format
-            ),
-            digest: SHA256ContentDigester().digest(data: data, using: .sha256),
-            byteCount: UInt64(data.count)
+            digest: try SHA256ContentDigester().digest(data: data),
+            byteCount: UInt64(data.count),
+            descriptor: ArtifactDescriptor(role: .input, kind: kind, format: format)
         )
-        return reference
+        return try ElectricalArtifactBinding(
+            logicalID: artifactID,
+            reference: reference,
+            availability: .local(
+                artifactID: reference.id,
+                rootID: FileSystemElectricalArtifactReader.defaultRootID,
+                relativePath: ArtifactRelativePath(
+                    segments: path.split(separator: "/").map(String.init)
+                )
+            )
+        )
     }
 
     fileprivate static func reference(
         path: String,
         kind: ArtifactKind,
         format: ArtifactFormat
-    ) throws -> ArtifactReference {
-        try ArtifactReference(
-            id: ArtifactID(rawValue: path.replacingOccurrences(of: ".", with: "-")),
-            locator: ArtifactLocator(
-                location: ArtifactLocation(workspaceRelativePath: path),
-                role: .input,
-                kind: kind,
-                format: format
-            ),
+    ) throws -> ElectricalArtifactBinding {
+        let reference = try ArtifactReference(
             digest: ContentDigest(
                 algorithm: .sha256,
                 hexadecimalValue: String(repeating: "a", count: 64)
             ),
-            byteCount: 1
+            byteCount: 1,
+            descriptor: ArtifactDescriptor(role: .input, kind: kind, format: format)
+        )
+        return try ElectricalArtifactBinding(
+            logicalID: path.replacingOccurrences(of: ".", with: "-"),
+            reference: reference,
+            availability: .local(
+                artifactID: reference.id,
+                rootID: FileSystemElectricalArtifactReader.defaultRootID,
+                relativePath: ArtifactRelativePath(
+                    segments: path.split(separator: "/").map(String.init)
+                )
+            )
         )
     }
 }

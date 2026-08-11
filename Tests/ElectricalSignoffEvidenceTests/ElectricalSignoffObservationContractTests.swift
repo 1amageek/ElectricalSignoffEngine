@@ -58,7 +58,7 @@ struct ElectricalSignoffObservationContractTests {
     }
 
     @Test("corpus reports reject unsupported schemas", .timeLimit(.minutes(1)))
-    func unsupportedReportSchema() {
+    func unsupportedReportSchema() throws {
         let report = ElectricalSignoffCorpusReport(
             corpusID: "corpus",
             corpusVersion: "1",
@@ -72,6 +72,10 @@ struct ElectricalSignoffObservationContractTests {
             schemaVersion: 99
         )
         #expect(throws: ElectricalSignoffCorpusError.self) { try report.validate() }
+        let data = try JSONEncoder().encode(report)
+        #expect(throws: ElectricalSignoffCorpusError.self) {
+            try JSONDecoder().decode(ElectricalSignoffCorpusReport.self, from: data)
+        }
     }
 
     @Test("corpus reports do not encode flow authority", .timeLimit(.minutes(1)))

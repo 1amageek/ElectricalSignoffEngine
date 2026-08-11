@@ -1,122 +1,901 @@
 {
-  "schemaVersion": 1,
-  "corpusID": "electrical-signoff-runnable-fixture",
-  "corpusVersion": "1",
-  "pdkDigest": "pdk-fixture-v1",
-  "requireExternalOracleEvidence": false,
   "cases": [
     {
-      "caseID": "power-integrity-missing-parasitics",
-      "kind": "negative",
       "axis": "power-integrity",
+      "caseID": "power-integrity-missing-parasitics",
+      "expected": {
+        "diagnosticCodes": [
+          "electrical.parasitics.missing"
+        ],
+        "metrics": [],
+        "status": "blocked",
+        "violationCount": 0
+      },
+      "kind": "negative",
       "request": {
-        "schemaVersion": 1,
-        "runID": "electrical-signoff-runnable-fixture",
-        "inputs": [],
+        "configuration": {
+          "minimumLifetimeHours": 87600,
+          "operatingConditions": [
+            {
+              "activityScale": 1,
+              "id": "typical",
+              "pdkCornerID": "typical",
+              "supplyVoltageScale": 1,
+              "temperatureC": 25
+            }
+          ],
+          "requiredAxes": [
+            "power-integrity"
+          ]
+        },
         "design": {
           "artifact": {
-            "id": "fixture-design",
-            "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "netlist", "format": "json"},
-            "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"},
-            "byteCount": 2804
+            "descriptor": {
+              "format": "json",
+              "kind": "netlist",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
           },
-          "topDesignName": "fixture_top",
-          "designDigest": "design-fixture-v1"
+          "designDigest": "design-fixture-v1",
+          "topDesignName": "fixture_top"
+        },
+        "inputBindings": [
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "design",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "netlist",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-pdk-manifest-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "pdk",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "technology",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "topology",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "other",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          }
+        ],
+        "pdk": {
+          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
+          "manifest": {
+            "descriptor": {
+              "format": "json",
+              "kind": "technology",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+          },
+          "manifestLocator": {
+            "format": "json",
+            "kind": "technology",
+            "location": {
+              "storage": "workspaceRelative",
+              "value": "Fixtures/electrical-pdk-manifest-v1.json"
+            },
+            "role": "input"
+          },
+          "processID": "fixture",
+          "version": "1"
         },
         "physicalDesign": {
           "layoutArtifact": {
-            "id": "fixture-layout",
-            "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "layout", "format": "json"},
-            "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"},
-            "byteCount": 2804
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
           },
-          "topCell": "fixture_top",
-          "layoutDigest": "layout-fixture-v1"
+          "layoutDigest": "layout-fixture-v1",
+          "topCell": "fixture_top"
         },
+        "runID": "electrical-signoff-runnable-fixture",
+        "schemaVersion": 2,
+        "topologyArtifact": {
+          "descriptor": {
+            "format": "json",
+            "kind": "other",
+            "role": "input"
+          },
+          "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+        }
+      }
+    },
+    {
+      "axis": "erc",
+      "caseID": "clean-erc",
+      "expected": {
+        "diagnosticCodes": [],
+        "metrics": [],
+        "status": "completed",
+        "violationCount": 0
+      },
+      "kind": "positive",
+      "request": {
+        "configuration": {
+          "minimumLifetimeHours": 87600,
+          "operatingConditions": [
+            {
+              "activityScale": 1,
+              "id": "typical",
+              "pdkCornerID": "typical",
+              "supplyVoltageScale": 1,
+              "temperatureC": 25
+            }
+          ],
+          "requiredAxes": [
+            "erc"
+          ]
+        },
+        "design": {
+          "artifact": {
+            "descriptor": {
+              "format": "json",
+              "kind": "netlist",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+          },
+          "designDigest": "design-fixture-v1",
+          "topDesignName": "fixture_top"
+        },
+        "inputBindings": [
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "design",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "netlist",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-pdk-manifest-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "pdk",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "technology",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "topology",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "other",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          }
+        ],
         "pdk": {
+          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
           "manifest": {
-            "id": "fixture-pdk",
-            "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "technology", "format": "json"},
-            "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"},
-            "byteCount": 2804
+            "descriptor": {
+              "format": "json",
+              "kind": "technology",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+          },
+          "manifestLocator": {
+            "format": "json",
+            "kind": "technology",
+            "location": {
+              "storage": "workspaceRelative",
+              "value": "Fixtures/electrical-pdk-manifest-v1.json"
+            },
+            "role": "input"
           },
           "processID": "fixture",
-          "version": "1",
-          "digest": "pdk-fixture-v1"
+          "version": "1"
         },
+        "physicalDesign": {
+          "layoutArtifact": {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          "layoutDigest": "layout-fixture-v1",
+          "topCell": "fixture_top"
+        },
+        "runID": "electrical-signoff-runnable-fixture",
+        "schemaVersion": 2,
         "topologyArtifact": {
-          "id": "fixture-topology",
-          "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "other", "format": "json"},
-          "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"},
-          "byteCount": 2804
-        },
-        "configuration": {"operatingConditions": [{"id": "typical", "pdkCornerID": "typical", "temperatureC": 25, "supplyVoltageScale": 1, "activityScale": 1}], "minimumLifetimeHours": 87600, "requiredAxes": ["power-integrity"]}
-      },
-      "expected": {"status": "blocked", "violationCount": 0, "diagnosticCodes": ["electrical.parasitics.missing"], "metrics": []}
+          "descriptor": {
+            "format": "json",
+            "kind": "other",
+            "role": "input"
+          },
+          "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+        }
+      }
     },
     {
-      "caseID": "clean-erc",
-      "kind": "positive",
-      "axis": "erc",
-      "request": {
-        "schemaVersion": 1,
-        "runID": "electrical-signoff-runnable-fixture",
-        "inputs": [],
-        "design": {"artifact": {"id": "fixture-design", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "netlist", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topDesignName": "fixture_top", "designDigest": "design-fixture-v1"},
-        "physicalDesign": {"layoutArtifact": {"id": "fixture-layout", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "layout", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topCell": "fixture_top", "layoutDigest": "layout-fixture-v1"},
-        "pdk": {"manifest": {"id": "fixture-pdk", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "technology", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "processID": "fixture", "version": "1", "digest": "pdk-fixture-v1"},
-        "topologyArtifact": {"id": "fixture-topology", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "other", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804},
-        "configuration": {"operatingConditions": [{"id": "typical", "pdkCornerID": "typical", "temperatureC": 25, "supplyVoltageScale": 1, "activityScale": 1}], "minimumLifetimeHours": 87600, "requiredAxes": ["erc"]}
-      },
-      "expected": {"status": "completed", "violationCount": 0, "diagnosticCodes": [], "metrics": []}
-    },
-    {
-      "caseID": "clean-esd",
-      "kind": "positive",
       "axis": "esd",
-      "request": {
-        "schemaVersion": 1,
-        "runID": "electrical-signoff-runnable-fixture",
-        "inputs": [],
-        "design": {"artifact": {"id": "fixture-design", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "netlist", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topDesignName": "fixture_top", "designDigest": "design-fixture-v1"},
-        "physicalDesign": {"layoutArtifact": {"id": "fixture-layout", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "layout", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topCell": "fixture_top", "layoutDigest": "layout-fixture-v1"},
-        "pdk": {"manifest": {"id": "fixture-pdk", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "technology", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "processID": "fixture", "version": "1", "digest": "pdk-fixture-v1"},
-        "topologyArtifact": {"id": "fixture-topology", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "other", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804},
-        "configuration": {"operatingConditions": [{"id": "typical", "pdkCornerID": "typical", "temperatureC": 25, "supplyVoltageScale": 1, "activityScale": 1}], "minimumLifetimeHours": 87600, "requiredAxes": ["esd"]}
+      "caseID": "clean-esd",
+      "expected": {
+        "diagnosticCodes": [],
+        "metrics": [],
+        "status": "completed",
+        "violationCount": 0
       },
-      "expected": {"status": "completed", "violationCount": 0, "diagnosticCodes": [], "metrics": []}
+      "kind": "positive",
+      "request": {
+        "configuration": {
+          "minimumLifetimeHours": 87600,
+          "operatingConditions": [
+            {
+              "activityScale": 1,
+              "id": "typical",
+              "pdkCornerID": "typical",
+              "supplyVoltageScale": 1,
+              "temperatureC": 25
+            }
+          ],
+          "requiredAxes": [
+            "esd"
+          ]
+        },
+        "design": {
+          "artifact": {
+            "descriptor": {
+              "format": "json",
+              "kind": "netlist",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+          },
+          "designDigest": "design-fixture-v1",
+          "topDesignName": "fixture_top"
+        },
+        "inputBindings": [
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "design",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "netlist",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-pdk-manifest-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "pdk",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "technology",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "topology",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "other",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          }
+        ],
+        "pdk": {
+          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
+          "manifest": {
+            "descriptor": {
+              "format": "json",
+              "kind": "technology",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+          },
+          "manifestLocator": {
+            "format": "json",
+            "kind": "technology",
+            "location": {
+              "storage": "workspaceRelative",
+              "value": "Fixtures/electrical-pdk-manifest-v1.json"
+            },
+            "role": "input"
+          },
+          "processID": "fixture",
+          "version": "1"
+        },
+        "physicalDesign": {
+          "layoutArtifact": {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          "layoutDigest": "layout-fixture-v1",
+          "topCell": "fixture_top"
+        },
+        "runID": "electrical-signoff-runnable-fixture",
+        "schemaVersion": 2,
+        "topologyArtifact": {
+          "descriptor": {
+            "format": "json",
+            "kind": "other",
+            "role": "input"
+          },
+          "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+        }
+      }
     },
     {
-      "caseID": "clean-latch-up",
-      "kind": "positive",
       "axis": "latch-up",
-      "request": {
-        "schemaVersion": 1,
-        "runID": "electrical-signoff-runnable-fixture",
-        "inputs": [],
-        "design": {"artifact": {"id": "fixture-design", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "netlist", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topDesignName": "fixture_top", "designDigest": "design-fixture-v1"},
-        "physicalDesign": {"layoutArtifact": {"id": "fixture-layout", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "layout", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topCell": "fixture_top", "layoutDigest": "layout-fixture-v1"},
-        "pdk": {"manifest": {"id": "fixture-pdk", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "technology", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "processID": "fixture", "version": "1", "digest": "pdk-fixture-v1"},
-        "topologyArtifact": {"id": "fixture-topology", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "other", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804},
-        "configuration": {"operatingConditions": [{"id": "typical", "pdkCornerID": "typical", "temperatureC": 25, "supplyVoltageScale": 1, "activityScale": 1}], "minimumLifetimeHours": 87600, "requiredAxes": ["latch-up"]}
+      "caseID": "clean-latch-up",
+      "expected": {
+        "diagnosticCodes": [],
+        "metrics": [],
+        "status": "completed",
+        "violationCount": 0
       },
-      "expected": {"status": "completed", "violationCount": 0, "diagnosticCodes": [], "metrics": []}
+      "kind": "positive",
+      "request": {
+        "configuration": {
+          "minimumLifetimeHours": 87600,
+          "operatingConditions": [
+            {
+              "activityScale": 1,
+              "id": "typical",
+              "pdkCornerID": "typical",
+              "supplyVoltageScale": 1,
+              "temperatureC": 25
+            }
+          ],
+          "requiredAxes": [
+            "latch-up"
+          ]
+        },
+        "design": {
+          "artifact": {
+            "descriptor": {
+              "format": "json",
+              "kind": "netlist",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+          },
+          "designDigest": "design-fixture-v1",
+          "topDesignName": "fixture_top"
+        },
+        "inputBindings": [
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "design",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "netlist",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-pdk-manifest-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "pdk",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "technology",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "topology",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "other",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          }
+        ],
+        "pdk": {
+          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
+          "manifest": {
+            "descriptor": {
+              "format": "json",
+              "kind": "technology",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+          },
+          "manifestLocator": {
+            "format": "json",
+            "kind": "technology",
+            "location": {
+              "storage": "workspaceRelative",
+              "value": "Fixtures/electrical-pdk-manifest-v1.json"
+            },
+            "role": "input"
+          },
+          "processID": "fixture",
+          "version": "1"
+        },
+        "physicalDesign": {
+          "layoutArtifact": {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          "layoutDigest": "layout-fixture-v1",
+          "topCell": "fixture_top"
+        },
+        "runID": "electrical-signoff-runnable-fixture",
+        "schemaVersion": 2,
+        "topologyArtifact": {
+          "descriptor": {
+            "format": "json",
+            "kind": "other",
+            "role": "input"
+          },
+          "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+        }
+      }
     },
     {
-      "caseID": "clean-aging",
-      "kind": "positive",
       "axis": "aging",
-      "request": {
-        "schemaVersion": 1,
-        "runID": "electrical-signoff-runnable-fixture",
-        "inputs": [],
-        "design": {"artifact": {"id": "fixture-design", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "netlist", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topDesignName": "fixture_top", "designDigest": "design-fixture-v1"},
-        "physicalDesign": {"layoutArtifact": {"id": "fixture-layout", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "layout", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "topCell": "fixture_top", "layoutDigest": "layout-fixture-v1"},
-        "pdk": {"manifest": {"id": "fixture-pdk", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "technology", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804}, "processID": "fixture", "version": "1", "digest": "pdk-fixture-v1"},
-        "topologyArtifact": {"id": "fixture-topology", "locator": {"location": {"storage": "workspaceRelative", "value": "Fixtures/electrical-topology-clean-v1.json"}, "role": "input", "kind": "other", "format": "json"}, "digest": {"algorithm": "sha256", "hexadecimalValue": "a1e12dbb06aaec2ecb7c8283f0771d43d2690dbdf1974cf29cb05d3a64e77c06"}, "byteCount": 2804},
-        "configuration": {"operatingConditions": [{"id": "typical", "pdkCornerID": "typical", "temperatureC": 25, "supplyVoltageScale": 1, "activityScale": 1}], "minimumLifetimeHours": 87600, "requiredAxes": ["aging"]}
+      "caseID": "clean-aging",
+      "expected": {
+        "diagnosticCodes": [],
+        "metrics": [],
+        "status": "completed",
+        "violationCount": 0
       },
-      "expected": {"status": "completed", "violationCount": 0, "diagnosticCodes": [], "metrics": []}
+      "kind": "positive",
+      "request": {
+        "configuration": {
+          "minimumLifetimeHours": 87600,
+          "operatingConditions": [
+            {
+              "activityScale": 1,
+              "id": "typical",
+              "pdkCornerID": "typical",
+              "supplyVoltageScale": 1,
+              "temperatureC": 25
+            }
+          ],
+          "requiredAxes": [
+            "aging"
+          ]
+        },
+        "design": {
+          "artifact": {
+            "descriptor": {
+              "format": "json",
+              "kind": "netlist",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+          },
+          "designDigest": "design-fixture-v1",
+          "topDesignName": "fixture_top"
+        },
+        "inputBindings": [
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "design",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "netlist",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-pdk-manifest-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "pdk",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "technology",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+            }
+          },
+          {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "topology",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "other",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          }
+        ],
+        "pdk": {
+          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
+          "manifest": {
+            "descriptor": {
+              "format": "json",
+              "kind": "technology",
+              "role": "input"
+            },
+            "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1000000000000022b"
+          },
+          "manifestLocator": {
+            "format": "json",
+            "kind": "technology",
+            "location": {
+              "storage": "workspaceRelative",
+              "value": "Fixtures/electrical-pdk-manifest-v1.json"
+            },
+            "role": "input"
+          },
+          "processID": "fixture",
+          "version": "1"
+        },
+        "physicalDesign": {
+          "layoutArtifact": {
+            "availability": {
+              "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26",
+              "kind": "local",
+              "relativePath": [
+                "Fixtures",
+                "electrical-topology-clean-v1.json"
+              ],
+              "rootID": "electrical-project"
+            },
+            "logicalID": "layout",
+            "reference": {
+              "descriptor": {
+                "format": "json",
+                "kind": "layout",
+                "role": "input"
+              },
+              "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+            }
+          },
+          "layoutDigest": "layout-fixture-v1",
+          "topCell": "fixture_top"
+        },
+        "runID": "electrical-signoff-runnable-fixture",
+        "schemaVersion": 2,
+        "topologyArtifact": {
+          "descriptor": {
+            "format": "json",
+            "kind": "other",
+            "role": "input"
+          },
+          "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020c35f6435b45f556121d1d100276fc6265aa7d56651010d8603c2bb19b49afb3a0000000000000b26"
+        }
+      }
     }
-  ]
+  ],
+  "corpusID": "electrical-signoff-runnable-fixture",
+  "corpusVersion": "1",
+  "pdkDigest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
+  "requireExternalOracleEvidence": false,
+  "schemaVersion": 1
 }

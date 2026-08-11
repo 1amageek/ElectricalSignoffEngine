@@ -15,7 +15,7 @@ public struct ElectricalTopologySourceBundle: Sendable, Hashable {
     public var parasitic: ParasiticIR?
     public var profile: ElectricalTopologyExtractionProfile
     public var processRules: ElectricalProcessRuleSet?
-    public var sourceReferences: [ArtifactReference]
+    public var sourceBindings: [ElectricalArtifactBinding]
 
     public init(
         request: ElectricalSignoffRequest,
@@ -26,7 +26,7 @@ public struct ElectricalTopologySourceBundle: Sendable, Hashable {
         parasitic: ParasiticIR?,
         profile: ElectricalTopologyExtractionProfile,
         processRules: ElectricalProcessRuleSet? = nil,
-        sourceReferences: [ArtifactReference]
+        sourceBindings: [ElectricalArtifactBinding]
     ) {
         self.request = request
         self.design = design
@@ -36,6 +36,10 @@ public struct ElectricalTopologySourceBundle: Sendable, Hashable {
         self.parasitic = parasitic
         self.profile = profile
         self.processRules = processRules
-        self.sourceReferences = sourceReferences
+        self.sourceBindings = sourceBindings
+    }
+
+    public var sourceReferences: [ArtifactReference] {
+        sourceBindings.map(\.reference)
     }
 }

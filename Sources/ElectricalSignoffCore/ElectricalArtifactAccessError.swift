@@ -1,21 +1,18 @@
 import Foundation
 
 public enum ElectricalArtifactAccessError: Error, Sendable, Hashable, Codable, LocalizedError {
-    case invalidReference(path: String, reason: String)
-    case missingArtifact(String)
-    case notRegularFile(String)
-    case integrityFailure(path: String, reason: String)
+    case invalidBinding(identity: String, reason: String)
+    case readFailed(materialization: String, reason: String)
+    case closeFailed(materialization: String, reason: String)
 
     public var errorDescription: String? {
         switch self {
-        case let .invalidReference(path, reason):
-            "Electrical artifact reference is invalid at \(path): \(reason)"
-        case let .missingArtifact(path):
-            "Electrical artifact is missing: \(path)"
-        case let .notRegularFile(path):
-            "Electrical artifact is not a regular file: \(path)"
-        case let .integrityFailure(path, reason):
-            "Electrical artifact integrity failed at \(path): \(reason)"
+        case let .invalidBinding(identity, reason):
+            "Electrical artifact binding is invalid for \(identity): \(reason)"
+        case let .readFailed(materialization, reason):
+            "Electrical artifact read failed at \(materialization): \(reason)"
+        case let .closeFailed(materialization, reason):
+            "Electrical artifact reader close failed at \(materialization): \(reason)"
         }
     }
 }

@@ -44,7 +44,7 @@ public struct ElectricalSignoffCorpusRunner: Sendable {
         if spec.requireExternalOracleEvidence && !hasExternalOracleEvidence {
             failureCodes.append("external-oracle-evidence-required")
         }
-        return ElectricalSignoffCorpusReport(
+        let report = ElectricalSignoffCorpusReport(
             corpusID: spec.corpusID,
             corpusVersion: spec.corpusVersion,
             pdkDigest: spec.pdkDigest,
@@ -57,6 +57,8 @@ public struct ElectricalSignoffCorpusRunner: Sendable {
             caseResults: results,
             failureCodes: Array(Set(failureCodes)).sorted()
         )
+        try report.validate()
+        return report
     }
 
     private func evaluate(
@@ -74,6 +76,7 @@ public struct ElectricalSignoffCorpusRunner: Sendable {
             var executionRequest = testCase.request
             executionRequest.runID = testCase.request.runID + "-" + testCase.caseID
             let runResult = try await engine.execute(executionRequest, axes: [testCase.axis])
+            try runResult.validate()
             guard let envelope = runResult.axisResults[testCase.axis] else {
                 throw ElectricalSignoffCorpusError.missingAxisResult(testCase.axis.rawValue)
             }

@@ -30,7 +30,6 @@ public struct ElectricalSignoffCommand: ElectricalSignoffCommandRunning {
                     ?? specURL.deletingLastPathComponent()
                 let support = ElectricalSignoffExecutionSupport(
                     projectRoot: projectRoot,
-                    verifyIntegrity: !options.allowUnverifiedInputs,
                     artifactStore: try LocalElectricalArtifactStore(
                         artifactRoot: projectRoot,
                         namespace: ElectricalArtifactNamespace(
@@ -73,7 +72,6 @@ public struct ElectricalSignoffCommand: ElectricalSignoffCommandRunning {
             }
             let support = ElectricalSignoffExecutionSupport(
                 projectRoot: projectRoot,
-                verifyIntegrity: !options.allowUnverifiedInputs,
                 artifactStore: try LocalElectricalArtifactStore(
                     artifactRoot: projectRoot,
                     namespace: ElectricalArtifactNamespace(
@@ -166,6 +164,6 @@ public struct ElectricalSignoffCommand: ElectricalSignoffCommandRunning {
 
     private static let usage = """
     electrical-signoff --request <request.json> [--extract-topology] [--axis <power-integrity|erc|esd|latch-up|aging>] [--project-root <path>] [--output <path>] [--pretty]
-    electrical-signoff --corpus-spec <spec.json> [--oracle-observations <oracle.json>] [--project-root <path>] [--output <path>] [--allow-unverified-inputs] [--pretty]
+    electrical-signoff --corpus-spec <spec.json> [--oracle-observations <oracle.json>] [--project-root <path>] [--output <path>] [--pretty]
     """
 }

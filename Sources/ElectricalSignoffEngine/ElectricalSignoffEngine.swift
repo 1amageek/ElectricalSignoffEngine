@@ -94,7 +94,7 @@ public struct ElectricalSignoffEngine: ElectricalSignoffExecuting {
             }
         }
         let statuses = cornerResults.values.flatMap { $0.values }.map(\.status)
-        let result = ElectricalSignoffRunResult(
+        let result = try ElectricalSignoffRunResult(
             runID: request.runID,
             status: aggregateStatus(statuses),
             axisResults: results,
@@ -121,8 +121,12 @@ public struct ElectricalSignoffEngine: ElectricalSignoffExecuting {
                 "electrical signoff child results must retain complete execution lineage"
             )
         }
-        let startedAt = childProvenance.map(\.startedAt).min() ?? Date()
-        let completedAt = childProvenance.map(\.completedAt).max() ?? startedAt
+        guard let startedAt = childProvenance.map(\.startedAt).min(),
+              let completedAt = childProvenance.map(\.completedAt).max() else {
+            throw ElectricalSignoffError.invalidExecutionResult(
+                "electrical signoff child execution timestamps are missing"
+            )
+        }
         return try ExecutionProvenance(
             producer: ProducerIdentity(
                 kind: .engine,

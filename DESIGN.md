@@ -38,14 +38,19 @@ Kernel availability, corpus validation, oracle correlation, process-scoped quali
 
 ## Artifact requirements
 
-All outputs are immutable run artifacts with format, digest, producer metadata and the input design/PDK revision needed to reproduce the result.
+All outputs are immutable run artifacts. A content reference retains format,
+digest, and byte count; an availability binding identifies where that exact
+content can be read; execution provenance identifies the producer and exact
+input design/PDK state needed to reproduce the result.
 
 Every axis result binds its exact input artifact set, in-process invocation,
 environment fingerprint, implementation version, and executable SHA-256. The
 aggregate result records the same input set and lists every axis producer as a
-supporting tool. Artifact references carry the producer that emitted their
-bytes. Decoding or release consumption must reject missing identity fields,
-producer mismatches, or artifacts that are not bound to the retained execution.
+supporting tool. Evidence manifests bind location-independent output references
+to that producer provenance without mixing filesystem or service availability
+into evidence identity. Construction and decoding reject incomplete completed
+results, producer/provenance mismatches, noncanonical evidence, or artifacts
+that are not bound to the retained execution.
 
 `LocalElectricalArtifactStore` receives an artifact root and
 `ElectricalArtifactNamespace`. It validates every namespace, run, axis, and

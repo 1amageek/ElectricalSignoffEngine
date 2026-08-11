@@ -33,6 +33,18 @@ public struct ElectricalSignoffOracleObservationSet: Sendable, Hashable, Codable
         self.observations = observations.sorted { $0.caseID < $1.caseID }
     }
 
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            oracleID: try container.decode(String.self, forKey: .oracleID),
+            toolVersion: try container.decode(String.self, forKey: .toolVersion),
+            pdkDigest: try container.decode(String.self, forKey: .pdkDigest),
+            observations: try container.decode([Entry].self, forKey: .observations),
+            schemaVersion: try container.decode(Int.self, forKey: .schemaVersion)
+        )
+        try validate()
+    }
+
     public func validate() throws {
         guard schemaVersion == Self.currentSchemaVersion else {
             throw ElectricalSignoffCorpusError.invalidSpec("unsupported oracle observation schema version \(schemaVersion)")
@@ -60,5 +72,13 @@ public struct ElectricalSignoffOracleObservationSet: Sendable, Hashable, Codable
             }
             try entry.observation.validate()
         }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case oracleID
+        case toolVersion
+        case pdkDigest
+        case observations
     }
 }

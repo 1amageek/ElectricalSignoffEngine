@@ -10,9 +10,13 @@ import Testing
 
 @Suite("ElectricalSignoffEngine contract")
 struct ContractTests {
-    @Test("run result schema version starts at one")
+    @Test("run result schema matches the current request contract")
     func runResultSchemaVersion() {
-        #expect(ElectricalSignoffRunResult.currentSchemaVersion == 1)
+        #expect(ElectricalSignoffRunResult.currentSchemaVersion == 2)
+        #expect(
+            ElectricalSignoffRunResult.currentSchemaVersion
+                == ElectricalSignoffRequest.currentSchemaVersion
+        )
     }
 
     @Test("capability snapshot reflects the concrete engine")

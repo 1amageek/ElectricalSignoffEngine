@@ -13,7 +13,8 @@ public enum ElectricalSignoffError: Error, Sendable, Hashable, Codable, Localize
     case insufficientTopology(String)
     case invalidConfiguration(String)
     case invalidRequest(String)
-    case conflictingArtifactReferences(path: String)
+    case missingArtifactBinding(identity: String)
+    case conflictingArtifactBindings(identity: String)
     case invalidExecutionResult(String)
     case artifactPersistence(String)
 
@@ -41,8 +42,10 @@ public enum ElectricalSignoffError: Error, Sendable, Hashable, Codable, Localize
             return "Electrical signoff configuration is invalid: \(message)"
         case let .invalidRequest(message):
             return "Electrical signoff request is invalid: \(message)"
-        case let .conflictingArtifactReferences(path):
-            return "Electrical signoff request contains conflicting artifact references for \(path)."
+        case let .missingArtifactBinding(identity):
+            return "Electrical signoff request has no availability binding for artifact \(identity)."
+        case let .conflictingArtifactBindings(identity):
+            return "Electrical signoff request contains conflicting availability bindings for artifact \(identity)."
         case let .invalidExecutionResult(message):
             return "Electrical signoff execution returned an invalid result: \(message)"
         case let .artifactPersistence(message):

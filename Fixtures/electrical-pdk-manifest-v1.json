@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "processID": "fixture",
+  "version": "1",
+  "displayName": "Electrical signoff process-independent fixture",
+  "assets": [],
+  "layers": [],
+  "devices": [],
+  "corners": [
+    {
+      "cornerID": "typical",
+      "pvt": {
+        "process": {
+          "name": "typical",
+          "nominal": true
+        },
+        "voltage": 1.8,
+        "temperatureCelsius": 25.0
+      },
+      "assetIDs": [],
+      "viewMappings": {}
+    }
+  ],
+  "crossViewMappings": [],
+  "metadata": {
+    "scope": "process-independent-contract"
+  }
+}

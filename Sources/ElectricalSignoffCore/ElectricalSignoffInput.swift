@@ -4,15 +4,19 @@ import CircuiteFoundation
 public struct ElectricalSignoffInput: Sendable, Hashable, Codable {
     public var request: ElectricalSignoffRequest
     public var topology: ElectricalTopology
-    public var verifiedReferences: [ArtifactReference]
+    public var verifiedBindings: [ElectricalArtifactBinding]
 
     public init(
         request: ElectricalSignoffRequest,
         topology: ElectricalTopology,
-        verifiedReferences: [ArtifactReference]
+        verifiedBindings: [ElectricalArtifactBinding]
     ) {
         self.request = request
         self.topology = topology
-        self.verifiedReferences = verifiedReferences
+        self.verifiedBindings = verifiedBindings
+    }
+
+    public var verifiedReferences: [ArtifactReference] {
+        verifiedBindings.map(\.reference)
     }
 }

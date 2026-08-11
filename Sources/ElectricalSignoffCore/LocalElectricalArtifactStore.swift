@@ -1,12 +1,16 @@
 import CircuiteFoundation
+import CircuiteFoundationCrypto
+import CircuiteFoundationFoundation
 import Foundation
 
 public actor LocalElectricalArtifactStore: ElectricalArtifactStoring {
     public let artifactRoot: URL
+    public nonisolated let rootID: ArtifactRootID
     public let namespace: ElectricalArtifactNamespace
 
     public init(
         artifactRoot: URL,
+        rootID: ArtifactRootID = FileSystemElectricalArtifactReader.defaultRootID,
         namespace: ElectricalArtifactNamespace
     ) throws {
         let standardizedRoot = artifactRoot.standardizedFileURL
@@ -19,6 +23,7 @@ public actor LocalElectricalArtifactStore: ElectricalArtifactStoring {
             }
         }
         self.artifactRoot = standardizedRoot.resolvingSymlinksInPath()
+        self.rootID = rootID
         self.namespace = namespace
     }
 
@@ -26,9 +31,8 @@ public actor LocalElectricalArtifactStore: ElectricalArtifactStoring {
         data: Data,
         artifactID: String,
         runID: String,
-        axis: ElectricalSignoffAnalysisAxis,
-        producer: ProducerIdentity
-    ) async throws -> ArtifactReference {
+        axis: ElectricalSignoffAnalysisAxis
+    ) async throws -> ElectricalArtifactBinding {
         try prepareArtifactRoot()
         let runSegment = try ElectricalArtifactPathSegment(validating: runID)
         let axisSegment = try ElectricalArtifactPathSegment(validating: axis.rawValue)
@@ -45,14 +49,13 @@ public actor LocalElectricalArtifactStore: ElectricalArtifactStoring {
             try validateArtifactRoot()
             try rejectSymbolicLinks(through: directoryURL)
             if FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) {
-                let collision = try collisionError(
-                    at: fileURL,
-                    proposedData: data,
-                    relativePath: relativePath
-                )
-                throw collision
+                let existingData = try existingData(at: fileURL, relativePath: relativePath)
+                throw existingData == data
+                    ? ElectricalArtifactStoreError.duplicateArtifact(relativePath)
+                    : ElectricalArtifactStoreError.conflictingArtifact(relativePath)
+            } else {
+                try writeImmutable(data, to: fileURL, relativePath: relativePath)
             }
-            try writeImmutable(data, to: fileURL, relativePath: relativePath)
         } catch let error as ElectricalArtifactStoreError {
             throw error
         } catch {
@@ -70,18 +73,33 @@ public actor LocalElectricalArtifactStore: ElectricalArtifactStoring {
             )
         }
 
-        return ArtifactReference(
-            id: try ArtifactID(rawValue: artifactID),
-            locator: ArtifactLocator(
-                location: try ArtifactLocation(workspaceRelativePath: relativePath),
+        let reference = try ArtifactReference(
+            digest: try SHA256ContentDigester().digest(data: data),
+            byteCount: UInt64(data.count),
+            descriptor: ArtifactDescriptor(
                 role: .output,
                 kind: .report,
                 format: .json
-            ),
-            digest: try SHA256ContentDigester().digest(data: data),
-            byteCount: UInt64(data.count),
-            producer: producer
+            )
         )
+        return try ElectricalArtifactBinding(
+            logicalID: artifactID,
+            reference: reference,
+            availability: .local(
+                artifactID: reference.id,
+                rootID: rootID,
+                relativePath: ArtifactRelativePath(
+                    segments: relativePath.split(separator: "/").map(String.init)
+                )
+            )
+        )
+    }
+
+    public func data(for binding: ElectricalArtifactBinding) async throws -> Data {
+        try await FileSystemElectricalArtifactReader(
+            rootURL: artifactRoot,
+            rootID: rootID
+        ).data(for: binding)
     }
 
     private func prepareArtifactRoot() throws {
@@ -143,18 +161,21 @@ public actor LocalElectricalArtifactStore: ElectricalArtifactStoring {
         proposedData: Data,
         relativePath: String
     ) throws -> ElectricalArtifactStoreError {
-        let existingData: Data
+        let existingData = try existingData(at: url, relativePath: relativePath)
+        return existingData == proposedData
+            ? .duplicateArtifact(relativePath)
+            : .conflictingArtifact(relativePath)
+    }
+
+    private func existingData(at url: URL, relativePath: String) throws -> Data {
         do {
-            existingData = try Data(contentsOf: url)
+            return try Data(contentsOf: url)
         } catch {
             throw ElectricalArtifactStoreError.persistenceFailed(
                 path: relativePath,
                 reason: error.localizedDescription
             )
         }
-        return existingData == proposedData
-            ? .duplicateArtifact(relativePath)
-            : .conflictingArtifact(relativePath)
     }
 
     private func writeImmutable(

@@ -1,12 +1,11 @@
 import Foundation
 import CircuiteFoundation
 
-public protocol ElectricalArtifactStoring: Sendable {
+public protocol ElectricalArtifactStoring: ElectricalArtifactReading {
     func store(
         data: Data,
         artifactID: String,
         runID: String,
-        axis: ElectricalSignoffAnalysisAxis,
-        producer: ProducerIdentity
-    ) async throws -> ArtifactReference
+        axis: ElectricalSignoffAnalysisAxis
+    ) async throws -> ElectricalArtifactBinding
 }

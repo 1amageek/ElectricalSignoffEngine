@@ -26,6 +26,22 @@ public struct ElectricalSignoffCorpusSpec: Sendable, Hashable, Codable {
         self.cases = cases
     }
 
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            corpusID: try container.decode(String.self, forKey: .corpusID),
+            corpusVersion: try container.decode(String.self, forKey: .corpusVersion),
+            pdkDigest: try container.decode(String.self, forKey: .pdkDigest),
+            requireExternalOracleEvidence: try container.decode(
+                Bool.self,
+                forKey: .requireExternalOracleEvidence
+            ),
+            cases: try container.decode([ElectricalSignoffCorpusCase].self, forKey: .cases),
+            schemaVersion: try container.decode(Int.self, forKey: .schemaVersion)
+        )
+        try validate()
+    }
+
     public func validate() throws {
         guard schemaVersion == Self.currentSchemaVersion else {
             throw ElectricalSignoffCorpusError.invalidSpec("unsupported corpus schema version \(schemaVersion)")
@@ -51,5 +67,14 @@ public struct ElectricalSignoffCorpusSpec: Sendable, Hashable, Codable {
             }
             try testCase.validate(pdkDigest: pdkDigest)
         }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case corpusID
+        case corpusVersion
+        case pdkDigest
+        case requireExternalOracleEvidence
+        case cases
     }
 }

@@ -9,7 +9,6 @@ struct CLIOptions: Sendable {
     var axis: ElectricalSignoffAnalysisAxis
     var pretty: Bool
     var help: Bool
-    var allowUnverifiedInputs: Bool
     var extractTopology: Bool
 
     init(arguments: [String]) throws {
@@ -21,7 +20,6 @@ struct CLIOptions: Sendable {
         axis = .aggregate
         pretty = false
         help = false
-        allowUnverifiedInputs = false
         extractTopology = false
         var index = 0
         while index < arguments.count {
@@ -31,8 +29,6 @@ struct CLIOptions: Sendable {
                 help = true
             case "--pretty":
                 pretty = true
-            case "--allow-unverified-inputs":
-                allowUnverifiedInputs = true
             case "--extract-topology":
                 extractTopology = true
             case "--request":

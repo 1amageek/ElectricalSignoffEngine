@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 import CircuiteFoundation
+import CircuiteFoundationCrypto
+import CircuiteFoundationFoundation
 import LogicIR
 import PDKCore
 import PhysicalDesignCore
@@ -67,7 +69,6 @@ struct EngineTests {
     func topologyArtifactMustBeExplicitOrNamed() async throws {
         let fixture = try FixtureProject.make(clean: true)
         var request = fixture.request
-        request.inputs = []
         request.topologyArtifact = nil
 
         do {
@@ -76,7 +77,7 @@ struct EngineTests {
         } catch let error as ElectricalSignoffError {
             #expect(
                 error == .missingTopologyArtifact
-                    || error.localizedDescription.contains("design artifact locator")
+                    || error.localizedDescription.contains("design artifact")
             )
         } catch {
             Issue.record("Unexpected error: \(error.localizedDescription)")
@@ -87,20 +88,21 @@ struct EngineTests {
     func conflictingReferencesAreRejected() throws {
         let fixture = try FixtureProject.make(clean: true)
         var request = fixture.request
-        let path = fixture.request.topologyArtifact?.path ?? "electrical-topology.json"
-        request.inputs.append(try ArtifactReference(
-            id: ArtifactID(rawValue: "conflicting"),
-            locator: ArtifactLocator(
-                location: ArtifactLocation(workspaceRelativePath: path),
-                role: .input,
-                kind: .report,
-                format: .json
-            ),
+        let topologyBinding = try #require(
+            request.inputBindings.first { $0.logicalID == "electrical-topology" }
+        )
+        let conflictingReference = try ArtifactReference(
             digest: ContentDigest(
                 algorithm: .sha256,
                 hexadecimalValue: String(repeating: "f", count: 64)
             ),
-            byteCount: 1
+            byteCount: 1,
+            descriptor: ArtifactDescriptor(role: .input, kind: .other, format: .json)
+        )
+        request.inputBindings.append(try ElectricalArtifactBinding(
+            logicalID: "conflicting",
+            reference: conflictingReference,
+            availability: topologyBinding.availability.rebinding(to: conflictingReference.id)
         ))
 
         #expect(throws: ElectricalSignoffError.self) {
@@ -217,7 +219,7 @@ struct EngineTests {
         try topologyData.write(to: topologyURL, options: [.atomic])
 
         var request = fixture.request
-        let topologyReference = try FixtureProject.write(
+        let topologyBinding = try FixtureProject.write(
             data: topologyData,
             path: "electrical-topology.json",
             kind: .other,
@@ -225,9 +227,10 @@ struct EngineTests {
             root: fixture.root,
             artifactID: "electrical-topology"
         )
-        request.inputs = [topologyReference]
-        request.inputs.append(fixture.request.design.artifact)
-        request.topologyArtifact = topologyReference
+        request.inputBindings = request.inputBindings.map {
+            $0.logicalID == topologyBinding.logicalID ? topologyBinding : $0
+        }
+        request.topologyArtifact = topologyBinding.reference
         let result = try await DefaultPowerIntegrityEngine(
             support: ElectricalSignoffExecutionSupport(projectRoot: fixture.root)
         ).execute(request)
@@ -268,7 +271,9 @@ struct EngineTests {
         #expect(result.cornerResults["nominal"]?[.erc]?.payload.cornerID == "nominal")
         #expect(result.cornerResults["hot-low-voltage"]?[.erc]?.payload.cornerID == "hot-low-voltage")
         #expect(result.axisResults[.erc]?.payload.cornerID == "hot-low-voltage")
-        let artifactPaths = Set(result.cornerResults.values.compactMap { $0[.erc]?.artifacts.first?.path })
+        let artifactPaths = Set(result.cornerResults.values.compactMap {
+            $0[.erc]?.artifactBindings.first?.sourcePath
+        })
         #expect(artifactPaths.count == 2)
     }
 
@@ -299,7 +304,9 @@ struct EngineTests {
         let result = try await ElectricalSignoffEngine(
             support: ElectricalSignoffExecutionSupport(projectRoot: fixture.root)
         ).execute(request)
-        let paths = Set(result.cornerResults.values.compactMap { $0[.erc]?.artifacts.first?.path })
+        let paths = Set(result.cornerResults.values.compactMap {
+            $0[.erc]?.artifactBindings.first?.sourcePath
+        })
         #expect(paths.count == 2)
     }
 
@@ -360,6 +367,18 @@ struct EngineTests {
 
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(ElectricalSignoffRequest.self, from: incompleteRequestData)
+        }
+
+        let unsupportedSchemaData = try replacingValue(
+            1,
+            forKey: "schemaVersion",
+            in: requestData
+        )
+        #expect(throws: ElectricalSignoffError.self) {
+            try JSONDecoder().decode(
+                ElectricalSignoffRequest.self,
+                from: unsupportedSchemaData
+            )
         }
     }
 
@@ -440,7 +459,7 @@ struct EngineTests {
                 maxTerminalVoltageV: 1.8
             )
         )
-        let reference = try FixtureProject.write(
+        let binding = try FixtureProject.write(
             data: JSONEncoder().encode(topology),
             path: "electrical-topology.json",
             kind: .other,
@@ -449,9 +468,9 @@ struct EngineTests {
             artifactID: "electrical-topology"
         )
         var request = fixture.request
-        request.topologyArtifact = reference
-        request.inputs = request.inputs.map {
-            $0.artifactID == "electrical-topology" ? reference : $0
+        request.topologyArtifact = binding.reference
+        request.inputBindings = request.inputBindings.map {
+            $0.logicalID == binding.logicalID ? binding : $0
         }
         let result = try await DefaultAgingEngine(
             support: ElectricalSignoffExecutionSupport(projectRoot: fixture.root)
@@ -467,8 +486,25 @@ struct EngineTests {
     @Test("digest mismatch is a structured blocked diagnostic", .timeLimit(.minutes(1)))
     func digestMismatchBlocks() async throws {
         let fixture = try FixtureProject.make(clean: true)
+        let topologyURL = fixture.root.appending(path: "electrical-topology.json")
+        var topology = try JSONDecoder().decode(
+            ElectricalTopology.self,
+            from: Data(contentsOf: topologyURL)
+        )
+        topology.pdkDigest = String(repeating: "b", count: 64)
+        let binding = try FixtureProject.write(
+            data: JSONEncoder().encode(topology),
+            path: "electrical-topology.json",
+            kind: .other,
+            format: .json,
+            root: fixture.root,
+            artifactID: "electrical-topology"
+        )
         var request = fixture.request
-        request.pdk.digest = "wrong-pdk-digest"
+        request.topologyArtifact = binding.reference
+        request.inputBindings = request.inputBindings.map {
+            $0.logicalID == binding.logicalID ? binding : $0
+        }
         let support = ElectricalSignoffExecutionSupport(projectRoot: fixture.root)
         let result = try await DefaultERCEngine(support: support).execute(request)
 
@@ -522,9 +558,11 @@ private struct FixtureProject: Sendable {
     static func make(clean: Bool) throws -> FixtureProject {
         let root = URL(filePath: NSTemporaryDirectory()).appending(path: "electrical-signoff-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let pdkData = Data("fixture-pdk".utf8)
+        let pdkDigest = try SHA256ContentDigester().digest(data: pdkData)
         let topology = ElectricalTopology(
             designDigest: "design-fixture-v1",
-            pdkDigest: "pdk-fixture-v1",
+            pdkDigest: pdkDigest.hexadecimalValue,
             layoutDigest: "layout-fixture-v1",
             topCell: "fixture_top",
             parasiticDigest: clean ? nil : nil,
@@ -590,7 +628,7 @@ private struct FixtureProject: Sendable {
             rules: ElectricalTopology.RuleSet(maximumIRDropV: 0.18, maximumCurrentDensityAperSquareMicron: 1, maximumViaCurrentDensityAperSquareMicron: 1, minimumESDResistanceOhm: 1)
         )
         let topologyData = try JSONEncoder().encode(topology)
-        var topologyReference = try write(
+        var topologyBinding = try write(
             data: topologyData,
             path: "electrical-topology.json",
             kind: .other,
@@ -598,24 +636,47 @@ private struct FixtureProject: Sendable {
             root: root,
             artifactID: "electrical-topology"
         )
-        let designReference = try write(data: Data(".subckt fixture_top".utf8), path: "design.spice", kind: .netlist, format: .spice, root: root, artifactID: "design")
-        let layoutReference = try write(data: Data("fixture-layout".utf8), path: "layout.gds", kind: .layout, format: .gdsii, root: root, artifactID: "layout")
-        let pdkReference = try write(data: Data("fixture-pdk".utf8), path: "pdk.json", kind: .technology, format: .json, root: root, artifactID: "pdk")
-        let parasiticReference = try write(data: Data("* fixture SPEF\n".utf8), path: "parasitics.spef", kind: .parasitics, format: .spef, root: root, artifactID: "parasitics")
+        let designBinding = try write(data: Data(".subckt fixture_top".utf8), path: "design.spice", kind: .netlist, format: .spice, root: root, artifactID: "design")
+        let layoutBinding = try write(data: Data("fixture-layout".utf8), path: "layout.gds", kind: .layout, format: .gdsii, root: root, artifactID: "layout")
+        let pdkBinding = try write(data: pdkData, path: "pdk.json", kind: .technology, format: .json, root: root, artifactID: "pdk")
+        let parasiticBinding = try write(data: Data("* fixture SPEF\n".utf8), path: "parasitics.spef", kind: .parasitics, format: .spef, root: root, artifactID: "parasitics")
 
         var topologyWithDigest = topology
-        topologyWithDigest.parasiticDigest = parasiticReference.digest.hexadecimalValue
+        topologyWithDigest.parasiticDigest = parasiticBinding.reference.digest.hexadecimalValue
         let updatedTopologyData = try JSONEncoder().encode(topologyWithDigest)
-        topologyReference = try write(data: updatedTopologyData, path: "electrical-topology.json", kind: .other, format: .json, root: root, artifactID: "electrical-topology")
+        topologyBinding = try write(data: updatedTopologyData, path: "electrical-topology.json", kind: .other, format: .json, root: root, artifactID: "electrical-topology")
+
+        let physicalBinding = try PhysicalDesignArtifactBinding(
+            logicalID: layoutBinding.logicalID,
+            reference: layoutBinding.reference,
+            availability: layoutBinding.availability
+        )
 
         let request = ElectricalSignoffRequest(
             runID: "fixture-run",
-            inputs: [topologyReference, designReference],
-            design: LogicDesignReference(artifact: designReference, topDesignName: "fixture_top", designDigest: topology.designDigest),
-            physicalDesign: PhysicalDesignReference(layoutArtifact: layoutReference, topCell: topology.topCell, layoutDigest: topology.layoutDigest),
-            pdk: PDKReference(manifest: pdkReference, processID: "fixture", version: "1", digest: topology.pdkDigest),
-            parasitics: parasiticReference,
-            topologyArtifact: topologyReference
+            inputBindings: [
+                topologyBinding,
+                designBinding,
+                layoutBinding,
+                pdkBinding,
+                parasiticBinding,
+            ],
+            design: LogicDesignReference(artifact: designBinding.reference, topDesignName: "fixture_top", designDigest: topology.designDigest),
+            physicalDesign: PhysicalDesignReference(layoutArtifact: physicalBinding, topCell: topology.topCell, layoutDigest: topology.layoutDigest),
+            pdk: PDKReference(
+                manifest: pdkBinding.reference,
+                manifestLocator: ArtifactLocator(
+                    location: try ArtifactLocation(workspaceRelativePath: pdkBinding.sourcePath),
+                    role: .input,
+                    kind: .technology,
+                    format: .json
+                ),
+                processID: "fixture",
+                version: "1",
+                digest: pdkBinding.reference.digest.hexadecimalValue
+            ),
+            parasitics: parasiticBinding.reference,
+            topologyArtifact: topologyBinding.reference
         )
         return FixtureProject(root: root, request: request)
     }
@@ -627,19 +688,39 @@ private struct FixtureProject: Sendable {
         format: ArtifactFormat,
         root: URL,
         artifactID: String
-    ) throws -> ArtifactReference {
+    ) throws -> ElectricalArtifactBinding {
         let url = root.appending(path: path)
         try data.write(to: url)
-        return try ArtifactReference(
-            id: ArtifactID(rawValue: artifactID),
-            locator: ArtifactLocator(
-                location: ArtifactLocation(workspaceRelativePath: path),
-                role: .input,
-                kind: kind,
-                format: format
-            ),
-            digest: SHA256ContentDigester().digest(data: data, using: .sha256),
-            byteCount: UInt64(data.count)
+        let reference = try ArtifactReference(
+            digest: try SHA256ContentDigester().digest(data: data),
+            byteCount: UInt64(data.count),
+            descriptor: ArtifactDescriptor(role: .input, kind: kind, format: format)
         )
+        return try ElectricalArtifactBinding(
+            logicalID: artifactID,
+            reference: reference,
+            availability: .local(
+                artifactID: reference.id,
+                rootID: FileSystemElectricalArtifactReader.defaultRootID,
+                relativePath: ArtifactRelativePath(
+                    segments: path.split(separator: "/").map(String.init)
+                )
+            )
+        )
+    }
+}
+
+private extension ArtifactAvailability {
+    func rebinding(to artifactID: ArtifactID) -> ArtifactAvailability {
+        switch self {
+        case .local(_, let rootID, let relativePath):
+            return .local(
+                artifactID: artifactID,
+                rootID: rootID,
+                relativePath: relativePath
+            )
+        case .service(_, let resource):
+            return .service(artifactID: artifactID, resource: resource)
+        }
     }
 }
