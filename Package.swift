@@ -1,43 +1,30 @@
 // swift-tools-version: 6.3
 import PackageDescription
-import Foundation
 
-let workspaceRoot = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent()
-    .deletingLastPathComponent()
-let isLSIWorkspace = FileManager.default.fileExists(
-    atPath: workspaceRoot.appendingPathComponent("docs/workspace-packages.json").path
+let circuiteFoundationDependency: Package.Dependency = .package(
+    url: "https://github.com/1amageek/CircuiteFoundation.git",
+    exact: "26.812.0"
 )
 
-let circuiteFoundationDependency: Package.Dependency = isLSIWorkspace && FileManager.default.fileExists(
-    atPath: workspaceRoot.appendingPathComponent("CircuiteFoundation/Package.swift").path
+let logicDesignDependency: Package.Dependency = .package(
+    url: "https://github.com/1amageek/LogicDesign.git",
+    exact: "26.812.0"
 )
-    ? .package(path: "../CircuiteFoundation")
-    : .package(url: "https://github.com/1amageek/CircuiteFoundation.git", revision: "dc792c88e189c822c9f83ea86cf139ee68560dca")
 
-let logicDesignDependency: Package.Dependency = isLSIWorkspace && FileManager.default.fileExists(
-    atPath: workspaceRoot.appendingPathComponent("LogicDesign/Package.swift").path
+let pdkKitDependency: Package.Dependency = .package(
+    url: "https://github.com/1amageek/PDKKit.git",
+    exact: "26.812.0"
 )
-    ? .package(path: "../LogicDesign")
-    : .package(url: "https://github.com/1amageek/LogicDesign.git", revision: "e8f8e1dace0445ddd816929c4ca0fe17cca12a7b")
 
-let pdkKitDependency: Package.Dependency = isLSIWorkspace && FileManager.default.fileExists(
-    atPath: workspaceRoot.appendingPathComponent("PDKKit/Package.swift").path
+let physicalDesignEngineDependency: Package.Dependency = .package(
+    url: "https://github.com/1amageek/PhysicalDesignEngine.git",
+    exact: "26.812.0"
 )
-    ? .package(path: "../PDKKit")
-    : .package(url: "https://github.com/1amageek/PDKKit.git", revision: "3ab7e3b6094d2de672b582d90076cf58b6527766")
 
-let physicalDesignEngineDependency: Package.Dependency = isLSIWorkspace && FileManager.default.fileExists(
-    atPath: workspaceRoot.appendingPathComponent("PhysicalDesignEngine/Package.swift").path
+let pexEngineDependency: Package.Dependency = .package(
+    url: "https://github.com/1amageek/PEXEngine.git",
+    exact: "26.812.0"
 )
-    ? .package(path: "../PhysicalDesignEngine")
-    : .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "a7bf05dc88da9daea37e256c32d73418484d2a28")
-
-let pexEngineDependency: Package.Dependency = isLSIWorkspace && FileManager.default.fileExists(
-    atPath: workspaceRoot.appendingPathComponent("PEXEngine/Package.swift").path
-)
-    ? .package(path: "../PEXEngine")
-    : .package(url: "https://github.com/1amageek/PEXEngine.git", revision: "c2dc912203790d862a2055bd6abd9a0a1dc86b6b")
 
 let package = Package(
     name: "ElectricalSignoffEngine",

@@ -137,17 +137,8 @@ does not depend on Xcircuite; Xcircuite composes it through the published protoc
 
 ## Build and test
 
-`Package.swift` resolves each dependency independently. A local sibling is used
-when its `Package.swift` exists; otherwise SwiftPM uses the pinned GitHub
-revision. Xcircuite or another umbrella checkout is not required.
-
-| Dependency | Local sibling | Remote fallback revision |
-|---|---|---|
-| CircuiteFoundation | `../CircuiteFoundation` | `7abcac83517935c9b9f7553d7016d62cffde259d` |
-| LogicDesign | `../LogicDesign` | `b0eff14c90faafb4e474ed629358c9f7c12d0ea6` |
-| PDKKit | `../PDKKit` | `b62c5ad7e5819a24977038c2133856caed52f481` |
-| PhysicalDesignEngine | `../PhysicalDesignEngine` | `a2b64a3f9f1651be0601496a7423a211c1438c49` |
-| PEXEngine | `../PEXEngine` | `ba10c1fe0b847d5816faef4eae67c64a19d61e1e` |
+`Package.swift` resolves every internal dependency from an exact remote release.
+Local sibling selection and mutable revisions are not part of the build contract.
 
 ```bash
 xcodebuild \
@@ -156,11 +147,8 @@ xcodebuild \
   -destination 'platform=macOS' \
   build
 
-xcodebuild \
-  -workspace .swiftpm/xcode/package.xcworkspace \
-  -scheme ElectricalSignoffEngine-Package \
-  -destination 'platform=macOS' \
-  test
+swift build --build-tests -j 4 \
+  -Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types
 ```
 
 The package uses Swift Testing. Tests cover native axes, topology extraction,
