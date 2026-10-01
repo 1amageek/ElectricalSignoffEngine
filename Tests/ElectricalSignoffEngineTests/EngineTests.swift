@@ -383,34 +383,33 @@ struct EngineTests {
     }
 
     @Test("run results reject payloads without corner results", .timeLimit(.minutes(1)))
-    func runResultRejectsMissingCornerResults() throws {
-        let incompleteJSONText = """
-        {
-          "schemaVersion": 1,
-          "runID": "incomplete-run",
-          "status": "completed",
-          "axisResults": []
-        }
-        """
-        let incompleteJSON = Data(incompleteJSONText.utf8)
-        #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(ElectricalSignoffRunResult.self, from: incompleteJSON)
+    func runResultRejectsMissingCornerResults() async throws {
+        let fixture = try FixtureProject.make(clean: true)
+        let result = try await ElectricalSignoffEngine(
+            support: ElectricalSignoffExecutionSupport(projectRoot: fixture.root)
+        ).execute(fixture.request)
+        let validData = try JSONEncoder().encode(result)
+        #expect(try JSONDecoder().decode(ElectricalSignoffRunResult.self, from: validData) == result)
+
+        let incompleteData = try removingKey("cornerResults", from: validData)
+        do {
+            _ = try JSONDecoder().decode(ElectricalSignoffRunResult.self, from: incompleteData)
+            Issue.record("A run result without corner results must be rejected.")
+        } catch DecodingError.keyNotFound(let key, _) {
+            #expect(key.stringValue == "cornerResults")
         }
 
-        let unsupportedJSONText = """
-        {
-          "schemaVersion": 2,
-          "runID": "unsupported-run",
-          "status": "completed",
-          "axisResults": [],
-          "cornerResults": {}
-        }
-        """
-        #expect(throws: ElectricalSignoffError.self) {
-            try JSONDecoder().decode(
-                ElectricalSignoffRunResult.self,
-                from: Data(unsupportedJSONText.utf8)
-            )
+        let unsupportedVersion = ElectricalSignoffRunResult.currentSchemaVersion + 1
+        let unsupportedData = try replacingValue(
+            unsupportedVersion,
+            forKey: "schemaVersion",
+            in: validData
+        )
+        do {
+            _ = try JSONDecoder().decode(ElectricalSignoffRunResult.self, from: unsupportedData)
+            Issue.record("A run result with an unsupported schema must be rejected.")
+        } catch ElectricalSignoffError.schemaVersionUnsupported(let version) {
+            #expect(version == unsupportedVersion)
         }
     }
 
