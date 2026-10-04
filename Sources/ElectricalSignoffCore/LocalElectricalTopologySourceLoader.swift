@@ -83,6 +83,8 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
                 ElectricalTopologyExtractionProfile.self,
                 from: profileData
             )
+        } catch let error as ElectricalSignoffError {
+            throw error
         } catch {
             throw ElectricalSignoffError.malformedTopology(
                 "topology extraction profile decode failed: \(error.localizedDescription)"

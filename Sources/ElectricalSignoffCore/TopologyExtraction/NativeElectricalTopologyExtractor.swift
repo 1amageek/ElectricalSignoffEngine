@@ -6,52 +6,7 @@ import PhysicalDesignCore
 import PEXCore
 
 public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
-    private struct Point: Sendable {
-        var x: Double
-        var y: Double
-    }
-
-    private struct NodeBuilder: Sendable {
-        var nodes: [String: ElectricalTopology.Node] = [:]
-        var points: [String: Point] = [:]
-        let tolerance: Double
-
-        mutating func add(id: String, netID: String, point: Point? = nil) {
-            if nodes[id] == nil {
-                nodes[id] = ElectricalTopology.Node(id: id, netID: netID, xMicron: point?.x, yMicron: point?.y)
-                if let point {
-                    points[id] = point
-                }
-            }
-        }
-
-        mutating func resolve(netID: String, point: Point, fallbackID: String) -> String {
-            let candidates = points.compactMap { id, candidate -> (String, Double)? in
-                guard nodes[id]?.netID == netID else {
-                    return nil
-                }
-                let distance = hypot(candidate.x - point.x, candidate.y - point.y)
-                return distance <= tolerance ? (id, distance) : nil
-            }
-            if let nearest = candidates.min(by: { lhs, rhs in
-                lhs.1 == rhs.1 ? lhs.0 < rhs.0 : lhs.1 < rhs.1
-            }) {
-                return nearest.0
-            }
-            add(id: fallbackID, netID: netID, point: point)
-            return fallbackID
-        }
-
-        func nodeID(cellID: String, pinName: String, netID: String) -> String? {
-            let prefix = "pin:"
-            return nodes.values
-                .filter { $0.netID == netID && $0.id.hasPrefix(prefix) }
-                .filter { $0.id.contains(":\(cellID):\(pinName)") }
-                .map(\.id)
-                .sorted()
-                .first
-        }
-    }
+    private typealias Point = ElectricalPhysicalNodeBuilder.Point
 
     public init() {}
 
@@ -115,7 +70,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
             throw ElectricalSignoffError.insufficientTopology("logic and physical sources contain no nets")
         }
 
-        var nodeBuilder = NodeBuilder(tolerance: profile.connectivityToleranceMicron)
+        var nodeBuilder = ElectricalPhysicalNodeBuilder(unitsPerMicron: coordinateUnits)
         var physicalPinByCellAndName: [String: String] = [:]
         for pin in physical.pins {
             guard let netID = pin.netID else {
@@ -123,10 +78,10 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
             }
             let nodeID = "pin:\(pin.cellID ?? "top"):\(pin.name):\(pin.id)"
             let point = Point(
-                x: Double(pin.x) / Double(unitsPerMicron),
-                y: Double(pin.y) / Double(unitsPerMicron)
+                x: pin.x,
+                y: pin.y
             )
-            nodeBuilder.add(id: nodeID, netID: netID, point: point)
+            try nodeBuilder.add(id: nodeID, netID: netID, point: point)
             if let cellID = pin.cellID {
                 physicalPinByCellAndName["\(cellID):\(pin.name)"] = nodeID
             }
@@ -159,24 +114,25 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                     throw ElectricalSignoffError.malformedTopology("route segment \(routeSegment.id) has an unrepresentable cross-section")
                 }
                 let start = Point(
-                    x: Double(routeSegment.x1) / Double(unitsPerMicron),
-                    y: Double(routeSegment.y1) / Double(unitsPerMicron)
+                    x: routeSegment.x1,
+                    y: routeSegment.y1
                 )
                 let end = Point(
-                    x: Double(routeSegment.x2) / Double(unitsPerMicron),
-                    y: Double(routeSegment.y2) / Double(unitsPerMicron)
+                    x: routeSegment.x2,
+                    y: routeSegment.y2
                 )
-                let fromNodeID = nodeBuilder.resolve(
+                let fromNodeID = try nodeBuilder.resolve(
                     netID: route.netID,
                     point: start,
                     fallbackID: "route:\(route.id):\(routeSegment.id):from"
                 )
-                let toNodeID = nodeBuilder.resolve(
+                let toNodeID = try nodeBuilder.resolve(
                     netID: route.netID,
                     point: end,
                     fallbackID: "route:\(route.id):\(routeSegment.id):to"
                 )
-                let length = hypot(end.x - start.x, end.y - start.y)
+                let length = hypot(Double(end.x) / coordinateUnits - Double(start.x) / coordinateUnits,
+                                   Double(end.y) / coordinateUnits - Double(start.y) / coordinateUnits)
                 let resistance = parasiticResistanceByNet[route.netID].map { totalResistance in
                     let totalLength = max(totalRouteLengthByNet[route.netID] ?? length, length)
                     return totalResistance * length / totalLength
@@ -202,10 +158,10 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
         var vias: [ElectricalTopology.Via] = []
         for via in physical.vias {
             let point = Point(
-                x: Double(via.x) / Double(unitsPerMicron),
-                y: Double(via.y) / Double(unitsPerMicron)
+                x: via.x,
+                y: via.y
             )
-            let nodeID = nodeBuilder.resolve(
+            let nodeID = try nodeBuilder.resolve(
                 netID: via.netID,
                 point: point,
                 fallbackID: "via:\(via.id)"
@@ -239,7 +195,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                 let nodeID = physicalPinByCellAndName["\(cell.instanceName):\(pin.name)"]
                     ?? physicalPinByCellAndName["\(cell.id):\(pin.name)"]
                     ?? "gate-pin:\(cell.id):\(pin.name)"
-                nodeBuilder.add(id: nodeID, netID: netID)
+                try nodeBuilder.add(id: nodeID, netID: netID)
                 terminals[pin.name] = netID
                 devicePinNodes.append((cell, pin, nodeID))
             }
@@ -346,10 +302,6 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
     private func validateProfile(_ profile: ElectricalTopologyExtractionProfile) throws {
         guard profile.schemaVersion == ElectricalTopologyExtractionProfile.currentSchemaVersion else {
             throw ElectricalSignoffError.schemaVersionUnsupported(profile.schemaVersion)
-        }
-        guard profile.connectivityToleranceMicron.isFinite,
-              profile.connectivityToleranceMicron >= 0 else {
-            throw ElectricalSignoffError.malformedTopology("connectivity tolerance must be non-negative")
         }
         guard Set(profile.netRules.map(\.netID)).count == profile.netRules.count,
               Set(profile.sourceRules.map(\.id)).count == profile.sourceRules.count,

@@ -14,6 +14,104 @@ import ElectricalSignoffEngine
 
 @Suite("Electrical topology extraction")
 struct ExtractionTests {
+    @Test("short series wires retain distinct DBU nodes and independent IR", .timeLimit(.minutes(1)))
+    func shortSeriesEndpointsPreserveNativeResistanceAndIR() throws {
+        var sources = try ExtractionFixture.make(widthDBU: 100).sources
+        sources.physicalDesign.pins[0].x = 300
+        sources.physicalDesign.pins.append(.init(id: "p-source", name: "SUP", x: 0, y: 0,
+            netID: "VDD", direction: "output"))
+        // Same coordinates on another net must not join this supply chain.
+        sources.physicalDesign.pins[2].x = 0
+        sources.physicalDesign.pins[2].y = 0
+        sources.physicalDesign.routes[0].segments = (0..<3).map { index in
+            .init(id: "series-\(index)", layer: 1, x1: Int64(index * 100), y1: 0,
+                  x2: Int64((index + 1) * 100), y2: 0, widthDBU: 100)
+        }
+        sources.profile.sourceRules[0].nodeID = "pin:top:SUP:p-source"
+        let topology = try NativeElectricalTopologyExtractor().extract(sources)
+        let wires = topology.segments.filter { $0.netID == "VDD" }
+        #expect(wires.count == 3)
+        #expect(wires.allSatisfy { $0.fromNodeID != $0.toNodeID })
+        #expect(topology.nodes.filter { $0.netID == "VDD" }.count == 4)
+        #expect(Set(wires.flatMap { [$0.fromNodeID, $0.toNodeID] }).count == 4)
+        #expect(topology.nodes.contains { $0.id == "pin:top:SUP:p-source" && $0.netID == "VDD" })
+        #expect(topology.nodes.contains { $0.id == "pin:U1:Y:p-y" && $0.netID == "Y" })
+        let expectedResistance = 0.002 * 0.3 / 0.1
+        #expect(abs(wires.reduce(0) { $0 + $1.resistanceOhm } - expectedResistance) < 8 * Double.ulpOfOne)
+        let loadID = try #require(topology.loads.first { $0.netID == "VDD" }?.nodeID)
+        #expect(loadID == "pin:U1:VDD:p-vdd")
+        let solver = PowerIntegrityNetworkSolver()
+        let staticResult = try solver.solve(topology: topology, dynamic: false, activityScale: 0)
+        let dynamicResult = try solver.solve(topology: topology, dynamic: true, activityScale: 1)
+        let voltageBudget = 16 * 4 * Double.ulpOfOne * 1.8
+        #expect(abs(1.8 - (try #require(staticResult.nodeVoltages[loadID])) - 0.01 * expectedResistance) <= voltageBudget)
+        #expect(abs(1.8 - (try #require(dynamicResult.nodeVoltages[loadID])) - 0.03 * expectedResistance) <= voltageBudget)
+        #expect(wires.allSatisfy { abs((dynamicResult.segmentCurrentsA[$0.id] ?? -1) - 0.03) < voltageBudget / $0.resistanceOhm })
+        Attachment.record(Array(try JSONEncoder().encode(topology)), named: "short-series-exact-topology.json")
+    }
+
+    @Test("approximate profile schemas and obsolete policy keys fail explicitly", .timeLimit(.minutes(1)))
+    func approximateProfilesCannotDecodeAsExactConnectivity() async throws {
+        let profile = try ExtractionFixture.make().sources.profile
+        let bytes = try JSONEncoder().encode(profile)
+        #expect(try JSONDecoder().decode(ElectricalTopologyExtractionProfile.self, from: bytes) == profile)
+        var legacy = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        #expect(legacy["connectivityToleranceMicron"] == nil)
+        legacy["schemaVersion"] = 2
+        legacy["connectivityToleranceMicron"] = 0.5
+        let legacyBytes = try JSONSerialization.data(withJSONObject: legacy)
+        #expect(throws: ElectricalSignoffError.schemaVersionUnsupported(2)) {
+            try JSONDecoder().decode(ElectricalTopologyExtractionProfile.self, from: legacyBytes)
+        }
+        legacy["schemaVersion"] = ElectricalTopologyExtractionProfile.currentSchemaVersion
+        let obsoleteBytes = try JSONSerialization.data(withJSONObject: legacy)
+        #expect(throws: ElectricalSignoffError.malformedTopology("connectivityToleranceMicron is not supported by the exact DBU extraction profile")) {
+            try JSONDecoder().decode(ElectricalTopologyExtractionProfile.self, from: obsoleteBytes)
+        }
+        let fixtureURL = URL(filePath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Fixtures/electrical-topology-extraction-profile-v3.json")
+        let declared = try JSONDecoder().decode(ElectricalTopologyExtractionProfile.self,
+            from: Data(contentsOf: fixtureURL))
+        #expect(declared.schemaVersion == 3 && declared.layerRules[0].sheetResistanceOhmsPerSquare == 0.002)
+        let root = URL(filePath: NSTemporaryDirectory()).appending(path: "electrical-schema-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager.default.removeItem(at: root) }
+            catch { Issue.record("Failed to remove schema fixture: \(error)") }
+        }
+        let request = try ExtractionFixture.capturedWidthRequest(widthDBU: 100, root: root)
+        for (bytes, name, expected) in [
+            (legacyBytes, "legacy-schema", ElectricalSignoffError.schemaVersionUnsupported(2)),
+            (obsoleteBytes, "obsolete-policy", ElectricalSignoffError.malformedTopology(
+                "connectivityToleranceMicron is not supported by the exact DBU extraction profile"))
+        ] {
+            let binding = try ExtractionFixture.write(data: bytes, path: "\(name).json",
+                kind: .other, root: root, artifactID: name)
+            var rejected = request
+            rejected.topologyProfileArtifact = binding.reference
+            rejected.inputBindings.append(binding)
+            await #expect(throws: expected) {
+                try await LocalElectricalTopologySourceLoader(projectRoot: root).load(request: rejected)
+            }
+        }
+    }
+
+    @Test("unsupported coincident pin identities and wire self-edges are rejected", .timeLimit(.minutes(1)))
+    func exactConnectivityCannotDropPinIdentityOrAdmitSelfEdges() throws {
+        var sources = try ExtractionFixture.make().sources
+        sources.physicalDesign.pins.append(.init(id: "p-alias", name: "ALIAS", x: 0, y: 0,
+            netID: "VDD", direction: "input"))
+        #expect(throws: ElectricalSignoffError.insufficientTopology("multiple declared pin identities share net VDD at DBU (0, 0); pin aliases are unsupported")) {
+            try NativeElectricalTopologyExtractor().extract(sources)
+        }
+        var topology = try NativeElectricalTopologyExtractor().extract(ExtractionFixture.make().sources)
+        topology.segments[0].toNodeID = topology.segments[0].fromNodeID
+        #expect(throws: ElectricalSignoffError.malformedTopology("segment seg-vdd is a positive-resistance self-edge")) {
+            try ElectricalTopologyValidator().validate(topology)
+        }
+    }
+
     @Test("actual route widths drive independent sheet R, native IR and EM", .timeLimit(.minutes(1)), arguments: [Int64(1_000), 2_000])
     func actualRouteWidthControlsNativeElectricalResults(widthDBU: Int64) async throws {
         let root = URL(filePath: NSTemporaryDirectory()).appending(path: "electrical-width-\(UUID())")
@@ -59,11 +157,11 @@ struct ExtractionTests {
         #expect(axis.provenance.inputs == analysisRequest.executionInputArtifacts)
         #expect(axis.provenance.invocation?.mode == .inProcess)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        Attachment.record(topologyBytes, named: "width-\(widthDBU)-topology.json")
-        Attachment.record(try encoder.encode(result), named: "width-\(widthDBU)-result.json")
-        Attachment.record(try encoder.encode(analysisRequest), named: "width-\(widthDBU)-request.json")
+        Attachment.record(Array(topologyBytes), named: "width-\(widthDBU)-topology.json")
+        Attachment.record(Array(try encoder.encode(result)), named: "width-\(widthDBU)-result.json")
+        Attachment.record(Array(try encoder.encode(analysisRequest)), named: "width-\(widthDBU)-request.json")
         for binding in request.inputBindings {
-            Attachment.record(try Data(contentsOf: root.appending(path: binding.sourcePath)),
+            Attachment.record(Array(try Data(contentsOf: root.appending(path: binding.sourcePath))),
                 named: "width-\(widthDBU)-\(binding.sourcePath)")
         }
         let cancelled = Task {

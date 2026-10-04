@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ElectricalTopologyExtractionProfile: Sendable, Hashable, Codable {
-    public static let currentSchemaVersion = 2
+    public static let currentSchemaVersion = 3
 
     public struct NetRule: Sendable, Hashable, Codable {
         public var netID: String
@@ -117,7 +117,6 @@ public struct ElectricalTopologyExtractionProfile: Sendable, Hashable, Codable {
     }
 
     public var schemaVersion: Int
-    public var connectivityToleranceMicron: Double
     public var netRules: [NetRule]
     public var sourceRules: [SourceRule]
     public var loadRules: [LoadRule]
@@ -133,7 +132,6 @@ public struct ElectricalTopologyExtractionProfile: Sendable, Hashable, Codable {
     public var rules: ElectricalTopology.RuleSet
 
     public init(
-        connectivityToleranceMicron: Double = 0.5,
         netRules: [NetRule] = [],
         sourceRules: [SourceRule] = [],
         loadRules: [LoadRule] = [],
@@ -150,7 +148,6 @@ public struct ElectricalTopologyExtractionProfile: Sendable, Hashable, Codable {
         schemaVersion: Int = Self.currentSchemaVersion
     ) {
         self.schemaVersion = schemaVersion
-        self.connectivityToleranceMicron = connectivityToleranceMicron
         self.netRules = netRules
         self.sourceRules = sourceRules
         self.loadRules = loadRules
@@ -164,5 +161,45 @@ public struct ElectricalTopologyExtractionProfile: Sendable, Hashable, Codable {
         self.substrateContacts = substrateContacts
         self.agingModels = agingModels
         self.rules = rules
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let version = try container.decode(Int.self, forKey: .schemaVersion)
+        guard version == Self.currentSchemaVersion else {
+            throw ElectricalSignoffError.schemaVersionUnsupported(version)
+        }
+        let obsolete = try decoder.container(keyedBy: ObsoleteKeys.self)
+        guard !obsolete.contains(.connectivityToleranceMicron) else {
+            throw ElectricalSignoffError.malformedTopology(
+                "connectivityToleranceMicron is not supported by the exact DBU extraction profile"
+            )
+        }
+        self.init(
+            netRules: try container.decode([NetRule].self, forKey: .netRules),
+            sourceRules: try container.decode([SourceRule].self, forKey: .sourceRules),
+            loadRules: try container.decode([LoadRule].self, forKey: .loadRules),
+            layerRules: try container.decode([LayerRule].self, forKey: .layerRules),
+            viaRule: try container.decode(ViaRule.self, forKey: .viaRule),
+            deviceRules: try container.decode([DeviceRule].self, forKey: .deviceRules),
+            domains: try container.decode([ElectricalTopology.Domain].self, forKey: .domains),
+            activityVectors: try container.decode([ElectricalTopology.ActivityVector].self, forKey: .activityVectors),
+            esdClamps: try container.decode([ElectricalTopology.ESDClamp].self, forKey: .esdClamps),
+            wells: try container.decode([ElectricalTopology.Well].self, forKey: .wells),
+            substrateContacts: try container.decode([ElectricalTopology.SubstrateContact].self, forKey: .substrateContacts),
+            agingModels: try container.decode([ElectricalTopology.AgingModel].self, forKey: .agingModels),
+            rules: try container.decode(ElectricalTopology.RuleSet.self, forKey: .rules),
+            schemaVersion: version
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, netRules, sourceRules, loadRules, layerRules, viaRule
+        case deviceRules, domains, activityVectors, esdClamps, wells
+        case substrateContacts, agingModels, rules
+    }
+
+    private enum ObsoleteKeys: String, CodingKey {
+        case connectivityToleranceMicron
     }
 }

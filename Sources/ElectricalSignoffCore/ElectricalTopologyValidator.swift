@@ -86,6 +86,9 @@ public struct ElectricalTopologyValidator: Sendable {
             guard netIDs.contains(segment.netID), nodeIDs.contains(segment.fromNodeID), nodeIDs.contains(segment.toNodeID) else {
                 throw ElectricalSignoffError.malformedTopology("segment \(segment.id) references an unknown net or node")
             }
+            guard segment.fromNodeID != segment.toNodeID else {
+                throw ElectricalSignoffError.malformedTopology("segment \(segment.id) is a positive-resistance self-edge")
+            }
             guard nodeByID[segment.fromNodeID]?.netID == segment.netID,
                   nodeByID[segment.toNodeID]?.netID == segment.netID else {
                 throw ElectricalSignoffError.malformedTopology("segment \(segment.id) crosses declared electrical nets")

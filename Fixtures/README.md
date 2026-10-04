@@ -6,7 +6,7 @@ The fixture corpus is a process-independent contract corpus. It exercises the na
 |---|---|---|
 | `electrical-topology-clean-v1.json` | completed when referenced by a request with verified artifacts | extracted topology, power grid, domains, ESD, well and aging semantics |
 | `electrical-topology-blocked-no-grid-v1.json` | blocked for power integrity | missing extracted power-grid semantics |
-| `electrical-topology-extraction-profile-v1.json` | extraction input | explicit net, source, load, layer and device characterization |
+| `electrical-topology-extraction-profile-v3.json` | extraction input | schema 3 exact DBU connectivity with explicit net, source, load, sheet material and device characterization |
 | `electrical-process-rules-v1.json` | extraction input | PDK digest-scoped corner limits for IR, EM and ESD |
 | `electrical-pdk-manifest-v1.json` | PDK identity | content-addressed process and corner identity for the runnable corpus |
 | `electrical-signoff-runnable-spec-v1.json` | corpus input | self-contained developer fixture covering all five axes with one intentional fail-closed parasitic prerequisite case |

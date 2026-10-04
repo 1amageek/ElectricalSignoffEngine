@@ -60,7 +60,8 @@ let package = Package(
                 .product(name: "PhysicalDesignCore", package: "PhysicalDesignEngine"),
                 .product(name: "PEXCore", package: "PEXEngine"),
                 .product(name: "PEXParsers", package: "PEXEngine"),
-            ]
+            ],
+            exclude: ["DESIGN.md", "TopologyExtraction/DESIGN.md"]
         ),
         .target(
             name: "PowerIntegrityEngine",
