@@ -12,16 +12,16 @@ let logicDesignDependency: Package.Dependency = .package(
 )
 
 let pdkKitDependency: Package.Dependency = .package(
-    url: "https://github.com/1amageek/PDKKit.git", revision: "b59fbe296850ecd788765fa3cd7418328106d75c"
+    url: "https://github.com/1amageek/PDKKit.git", revision: "397056f97812a1b7da7e79993b3e0d1fa6cb6476"
 )
 
 let physicalDesignEngineDependency: Package.Dependency = .package(
-    url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "48214daf6f5d8eec4ac52f0999252420632aaec7"
+    url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "fcb99693a77af70aa994153f79ea493d26bf3b20"
 )
 
 let pexEngineDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/PEXEngine.git",
-    exact: "26.812.0"
+    revision: "fe1895d30958127d6c59ee5d55567159f4cd40c6"
 )
 
 let package = Package(
