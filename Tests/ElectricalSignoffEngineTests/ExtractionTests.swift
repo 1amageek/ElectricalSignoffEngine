@@ -8,10 +8,145 @@ import PowerIntent
 import PDKCore
 import PhysicalDesignCore
 import PEXCore
+import PowerIntegrityEngine
+import ElectricalSignoffEngine
 @testable import ElectricalSignoffCore
 
 @Suite("Electrical topology extraction")
 struct ExtractionTests {
+    @Test("actual route widths drive independent sheet R, native IR and EM", .timeLimit(.minutes(1)), arguments: [Int64(1_000), 2_000])
+    func actualRouteWidthControlsNativeElectricalResults(widthDBU: Int64) async throws {
+        let root = URL(filePath: NSTemporaryDirectory()).appending(path: "electrical-width-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager.default.removeItem(at: root) }
+            catch { Issue.record("Failed to remove width fixture: \(error)") }
+        }
+        let request = try ExtractionFixture.capturedWidthRequest(widthDBU: widthDBU, root: root)
+        let topology = try await ElectricalTopologyExtractionService(projectRoot: root).extract(request: request)
+        let segment = try #require(topology.segments.first { $0.id == "seg-vdd" })
+        let widthMicron = Double(widthDBU) / 1_000
+        // Synthetic uniform sheet: 0.002 ohms/square, length 10 um, thickness 0.2 um.
+        let expectedResistance = 0.002 * 10 / widthMicron
+        #expect(segment.widthMicron == widthMicron && segment.thicknessMicron == 0.2)
+        #expect(segment.resistanceOhm == expectedResistance)
+        #expect(segment.netID == "VDD" && segment.layer == "1")
+        #expect(segment.fromNodeID == "pin:U1:VDD:p-vdd")
+        #expect(segment.toNodeID == "route:route-vdd:seg-vdd:to")
+        let topologyBytes = try JSONEncoder().encode(topology)
+        let topologyBinding = try ExtractionFixture.write(data: topologyBytes, path: "electrical-topology.json",
+            kind: .other, root: root, artifactID: "electrical-topology")
+        var analysisRequest = request
+        analysisRequest.topologyArtifact = topologyBinding.reference
+        analysisRequest.inputBindings.append(topologyBinding)
+        let result = try await ElectricalSignoffEngine(support: .init(projectRoot: root))
+            .execute(analysisRequest, axes: [.powerIntegrity])
+        let axis = try #require(result.axisResults[.powerIntegrity])
+        #expect(axis.status == .completed && result.status == .completed)
+        let metrics = Dictionary(uniqueKeysWithValues: axis.payload.metrics.map { ($0.name, $0.value) })
+        let expectedStaticDrop = 0.01 * expectedResistance
+        let expectedDynamicDrop = 0.03 * expectedResistance
+        let expectedDensity = 0.03 / (widthMicron * 0.2)
+        // The single-node solve subtracts from the 1.8 V source; propagate its
+        // floating-point roundoff through current and cross-section, without fitting.
+        let voltageBudget = 16 * Double.ulpOfOne * 1.8
+        let densityBudget = voltageBudget / expectedResistance / (widthMicron * 0.2)
+        #expect(abs(try #require(metrics["static-ir-drop"]) - expectedStaticDrop) <= voltageBudget)
+        #expect(abs(try #require(metrics["dynamic-ir-drop"]) - expectedDynamicDrop) <= voltageBudget)
+        #expect(abs(try #require(metrics["segment-current-density"]) - expectedDensity) <= densityBudget)
+        let findingCodes = Set(axis.payload.findings.map(\.code))
+        #expect(findingCodes == (widthDBU == 1_000 ? ["electrical.ir.dynamic-drop", "electrical.em.segment-density"] : []))
+        #expect(axis.provenance.inputs == analysisRequest.executionInputArtifacts)
+        #expect(axis.provenance.invocation?.mode == .inProcess)
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        Attachment.record(topologyBytes, named: "width-\(widthDBU)-topology.json")
+        Attachment.record(try encoder.encode(result), named: "width-\(widthDBU)-result.json")
+        Attachment.record(try encoder.encode(analysisRequest), named: "width-\(widthDBU)-request.json")
+        for binding in request.inputBindings {
+            Attachment.record(try Data(contentsOf: root.appending(path: binding.sourcePath)),
+                named: "width-\(widthDBU)-\(binding.sourcePath)")
+        }
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await ElectricalSignoffEngine(support: .init(projectRoot: root))
+                .execute(analysisRequest, axes: [.powerIntegrity])
+        }
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
+    }
+
+    @Test("unknown and invalid source widths are rejected", .timeLimit(.minutes(1)),
+        arguments: [nil, Int64(0), -1, .max, 9_007_199_254_740_993] as [Int64?])
+    func routeWidthAdmissionRejectsUnavailableOrInexactGeometry(widthDBU: Int64?) throws {
+        let fixture = try ExtractionFixture.make(widthDBU: widthDBU)
+        var sources = fixture.sources
+        if widthDBU == nil {
+            // Source endpoint subtraction must not trap before the typed width rejection.
+            sources.physicalDesign.routes[0].segments[0].x1 = .min
+            sources.physicalDesign.routes[0].segments[0].x2 = .max
+        }
+        let expected: ElectricalSignoffError = widthDBU == nil
+            ? .insufficientTopology("route segment seg-vdd has unqualified width")
+            : .malformedTopology("route segment seg-vdd width must be positive and exactly representable")
+        #expect(throws: expected) { try NativeElectricalTopologyExtractor().extract(sources) }
+    }
+
+    @Test("artifact-bound unknown width cannot be inferred by the native source path", .timeLimit(.minutes(1)))
+    func actualSourceUnknownWidthRemainsTypedUnavailable() async throws {
+        let root = URL(filePath: NSTemporaryDirectory()).appending(path: "electrical-unknown-width-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager.default.removeItem(at: root) }
+            catch { Issue.record("Failed to remove unknown-width fixture: \(error)") }
+        }
+        let request = try ExtractionFixture.capturedWidthRequest(widthDBU: nil, root: root)
+        let loaded = try await LocalElectricalTopologySourceLoader(projectRoot: root).load(request: request)
+        #expect(loaded.physicalDesign.routes[0].segments[0].widthDBU == nil)
+        await #expect(throws: ElectricalSignoffError.insufficientTopology("route segment seg-vdd has unqualified width")) {
+            try await ElectricalTopologyExtractionService(projectRoot: root).extract(request: request)
+        }
+    }
+
+    @Test("units require positive exactly representable integers", .timeLimit(.minutes(1)), arguments: [0, -1, 9_007_199_254_740_993])
+    func routeWidthAdmissionRejectsInvalidUnits(units: Int) throws {
+        var sources = try ExtractionFixture.make().sources
+        sources.physicalDesign.unitsPerMicron = units
+        #expect(throws: ElectricalSignoffError.malformedTopology("physical design unitsPerMicron must be positive and exactly representable")) {
+            try NativeElectricalTopologyExtractor().extract(sources)
+        }
+    }
+
+    @Test("positive exact width boundaries retain source values", .timeLimit(.minutes(1)), arguments: [Int64(1), 9_007_199_254_740_992])
+    func routeWidthAdmissionRetainsExactPositiveBoundaries(widthDBU: Int64) throws {
+        let topology = try NativeElectricalTopologyExtractor().extract(ExtractionFixture.make(widthDBU: widthDBU).sources)
+        #expect(topology.segments.allSatisfy { $0.widthMicron == Double(widthDBU) / 1_000 && $0.resistanceOhm.isFinite && $0.resistanceOhm > 0 })
+    }
+
+    @Test("material and schema semantics have no legacy fallback", .timeLimit(.minutes(1)))
+    func explicitSheetMaterialRejectsLegacyAndInvalidProfiles() throws {
+        var sources = try ExtractionFixture.make().sources
+        sources.profile.schemaVersion = 1
+        #expect(throws: ElectricalSignoffError.schemaVersionUnsupported(1)) {
+            try NativeElectricalTopologyExtractor().extract(sources)
+        }
+        let legacyLayer = Data("{\"layer\":1,\"widthMicron\":2,\"thicknessMicron\":0.2,\"resistanceOhmPerMicron\":0.001}".utf8)
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(ElectricalTopologyExtractionProfile.LayerRule.self, from: legacyLayer)
+        }
+        sources.profile.schemaVersion = ElectricalTopologyExtractionProfile.currentSchemaVersion
+        for invalid in [0, -1, Double.infinity, Double.nan] {
+            sources.profile.layerRules[0].sheetResistanceOhmsPerSquare = invalid
+            #expect(throws: ElectricalSignoffError.malformedTopology("layer 1 has invalid electrical geometry")) {
+                try NativeElectricalTopologyExtractor().extract(sources)
+            }
+        }
+        sources.profile.layerRules[0].sheetResistanceOhmsPerSquare = 0.002
+        sources.physicalDesign.routes[0].segments[0].widthDBU = 1
+        sources.profile.layerRules[0].thicknessMicron = .leastNonzeroMagnitude
+        #expect(throws: ElectricalSignoffError.malformedTopology("route segment seg-vdd has an unrepresentable cross-section")) {
+            try NativeElectricalTopologyExtractor().extract(sources)
+        }
+    }
+
     @Test("native extractor binds logic pins to routed physical topology", .timeLimit(.minutes(1)))
     func nativeExtractorBindsSourceArtifacts() throws {
         let fixture = try ExtractionFixture.make()
@@ -200,11 +335,14 @@ struct ExtractionTests {
         let spefLoaded = try await LocalElectricalTopologySourceLoader(projectRoot: root).load(request: spefRequest)
         #expect(spefLoaded.parasitic?.nets.first?.name.value == "VDD")
         #expect(spefLoaded.parasitic?.nets.first?.totalResistanceOhm == 10)
-        let spefTopology = try NativeElectricalTopologyExtractor().extract(spefLoaded)
+        var narrowSPEF = spefLoaded
+        narrowSPEF.physicalDesign.routes[0].segments[0].widthDBU = 100
+        let spefTopology = try NativeElectricalTopologyExtractor().extract(narrowSPEF)
         #expect(spefTopology.parasiticDigest == spefBinding.reference.digest.hexadecimalValue)
         #expect(spefTopology.segments.first {
             $0.id == "seg-vdd"
         }?.resistanceOhm == 10)
+        #expect(spefTopology.segments.first { $0.id == "seg-vdd" }?.widthMicron == 0.1)
         #expect(spefTopology.nodes.contains {
             $0.id == "pin:U1:VDD:p-vdd" && $0.netID == "VDD"
         })
@@ -232,7 +370,45 @@ private struct ExtractionFixture: Sendable {
     let request: ElectricalSignoffRequest
     let sources: ElectricalTopologySourceBundle
 
-    static func make() throws -> ExtractionFixture {
+    static func capturedWidthRequest(widthDBU: Int64?, root: URL) throws -> ElectricalSignoffRequest {
+        let fixture = try make(widthDBU: widthDBU)
+        var profile = fixture.sources.profile
+        profile.sourceRules[0].nodeID = "route:route-vdd:seg-vdd:to"
+        profile.rules.maximumIRDropV = 0.00045
+        profile.rules.maximumCurrentDensityAperSquareMicron = 0.1
+        let design = try write(data: LogicDesignSnapshotCodec.encode(fixture.sources.design),
+            path: "design.json", kind: .netlist, root: root, artifactID: "design")
+        let physical = try write(data: PhysicalDesignJSONCodec().encode(fixture.sources.physicalDesign),
+            path: "physical.json", kind: .layout, root: root, artifactID: "physical")
+        let pdk = try write(data: PDKManifestCodec.encode(fixture.sources.pdk),
+            path: "pdk.json", kind: .technology, root: root, artifactID: "pdk")
+        let rules = ElectricalProcessRuleSet(pdkDigest: pdk.reference.digest.hexadecimalValue,
+            processID: "fixture", pdkVersion: "1", cornerRules: [.init(cornerID: "typical", rules: profile.rules)])
+        let processRules = try write(data: JSONEncoder().encode(rules), path: "process-rules.json",
+            kind: .technology, root: root, artifactID: "process-rules")
+        let profileBinding = try write(data: JSONEncoder().encode(profile), path: "topology-profile.json",
+            kind: .other, root: root, artifactID: "profile")
+        // An explicit empty canonical PEX fixture selects the declared sheet-model
+        // resistance branch; no measured net resistance is invented or rescaled.
+        let parasitic = ParasiticIR(version: ParasiticIR.currentVersion, cornerID: "typical",
+            units: .canonical, nets: [], elements: [], metadata: [:])
+        let parasitics = try write(data: JSONEncoder().encode(parasitic), path: "parasitics.json",
+            kind: .parasitics, root: root, artifactID: "parasitics")
+        var request = fixture.request
+        request.inputBindings = [design, physical, pdk, profileBinding, processRules, parasitics]
+        request.design.artifact = design.reference
+        request.physicalDesign.layoutArtifact = try PhysicalDesignArtifactBinding(
+            logicalID: physical.logicalID, reference: physical.reference, availability: physical.availability)
+        request.pdk.manifest = pdk.reference
+        request.pdk.digest = pdk.reference.digest.hexadecimalValue
+        request.parasitics = parasitics.reference
+        request.topologyProfileArtifact = profileBinding.reference
+        request.processRuleArtifact = processRules.reference
+        request.configuration.requiredAxes = [.powerIntegrity]
+        return request
+    }
+
+    static func make(widthDBU: Int64? = 2_000) throws -> ExtractionFixture {
         let gate = GateDesign(
             topModuleName: "top",
             modules: [GateModule(
@@ -280,12 +456,12 @@ private struct ExtractionFixture: Sendable {
                 PhysicalDesignSnapshot.Route(
                     id: "route-vdd",
                     netID: "VDD",
-                    segments: [PhysicalDesignSnapshot.RouteSegment(id: "seg-vdd", layer: 1, x1: 0, y1: 0, x2: 10_000, y2: 0)]
+                    segments: [PhysicalDesignSnapshot.RouteSegment(id: "seg-vdd", layer: 1, x1: 0, y1: 0, x2: 10_000, y2: 0, widthDBU: widthDBU)]
                 ),
                 PhysicalDesignSnapshot.Route(
                     id: "route-vss",
                     netID: "VSS",
-                    segments: [PhysicalDesignSnapshot.RouteSegment(id: "seg-vss", layer: 1, x1: 0, y1: 1_000, x2: 10_000, y2: 1_000)]
+                    segments: [PhysicalDesignSnapshot.RouteSegment(id: "seg-vss", layer: 1, x1: 0, y1: 1_000, x2: 10_000, y2: 1_000, widthDBU: widthDBU)]
                 ),
             ]
         )
@@ -315,7 +491,7 @@ private struct ExtractionFixture: Sendable {
                 .init(id: "load-vdd", deviceType: "INV", netID: "VDD", staticCurrentA: 0.01, dynamicCurrentA: 0.02),
             ],
             layerRules: [
-                .init(layer: 1, widthMicron: 2, thicknessMicron: 0.2, resistanceOhmPerMicron: 0.001),
+                .init(layer: 1, thicknessMicron: 0.2, sheetResistanceOhmsPerSquare: 0.002),
             ],
             deviceRules: [
                 .init(master: "INV", model: "INV_MODEL", domainID: "core", maxTerminalVoltageV: 1.8),

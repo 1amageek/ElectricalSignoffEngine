@@ -84,8 +84,9 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
         }
         let rulesByCorner = Dictionary(uniqueKeysWithValues: processRules.cornerRules.map { ($0.cornerID, $0.rules) })
         let physical = sources.physicalDesign
-        guard physical.unitsPerMicron > 0 else {
-            throw ElectricalSignoffError.malformedTopology("physical design unitsPerMicron must be positive")
+        guard physical.unitsPerMicron > 0,
+              let coordinateUnits = Double(exactly: physical.unitsPerMicron) else {
+            throw ElectricalSignoffError.malformedTopology("physical design unitsPerMicron must be positive and exactly representable")
         }
         let unitsPerMicron = physical.unitsPerMicron
         let powerIntentSupplyNets = Set(sources.powerIntent?.supplySets.flatMap(\.supplyNets) ?? [])
@@ -138,6 +139,13 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
         }
         for route in physical.routes {
             for routeSegment in route.segments {
+                guard let widthDBU = routeSegment.widthDBU else {
+                    throw ElectricalSignoffError.insufficientTopology("route segment \(routeSegment.id) has unqualified width")
+                }
+                guard widthDBU > 0, let width = Double(exactly: widthDBU) else {
+                    throw ElectricalSignoffError.malformedTopology("route segment \(routeSegment.id) width must be positive and exactly representable")
+                }
+                let widthMicron = width / coordinateUnits
                 guard routeSegment.x1 != routeSegment.x2 || routeSegment.y1 != routeSegment.y2 else {
                     throw ElectricalSignoffError.malformedTopology("route segment \(routeSegment.id) has zero length")
                 }
@@ -145,6 +153,10 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                     throw ElectricalSignoffError.insufficientTopology(
                         "no electrical layer rule exists for physical layer \(routeSegment.layer)"
                     )
+                }
+                let crossSection = widthMicron * layerRule.thicknessMicron
+                guard crossSection.isFinite, crossSection > 0 else {
+                    throw ElectricalSignoffError.malformedTopology("route segment \(routeSegment.id) has an unrepresentable cross-section")
                 }
                 let start = Point(
                     x: Double(routeSegment.x1) / Double(unitsPerMicron),
@@ -168,8 +180,8 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                 let resistance = parasiticResistanceByNet[route.netID].map { totalResistance in
                     let totalLength = max(totalRouteLengthByNet[route.netID] ?? length, length)
                     return totalResistance * length / totalLength
-                } ?? layerRule.resistanceOhmPerMicron * length
-                guard resistance > 0 else {
+                } ?? layerRule.sheetResistanceOhmsPerSquare * (length / widthMicron)
+                guard resistance.isFinite, resistance > 0 else {
                     throw ElectricalSignoffError.insufficientTopology(
                         "route \(routeSegment.id) has no positive resistance from PEX or layer rules"
                     )
@@ -180,7 +192,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                     fromNodeID: fromNodeID,
                     toNodeID: toNodeID,
                     resistanceOhm: resistance,
-                    widthMicron: layerRule.widthMicron,
+                    widthMicron: widthMicron,
                     thicknessMicron: layerRule.thicknessMicron,
                     layer: "\(routeSegment.layer)"
                 ))
@@ -363,9 +375,8 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
             throw ElectricalSignoffError.malformedTopology("extraction profile electrical values are invalid")
         }
         for layer in profile.layerRules {
-            guard layer.widthMicron.isFinite, layer.widthMicron > 0,
-                  layer.thicknessMicron.isFinite, layer.thicknessMicron > 0,
-                  layer.resistanceOhmPerMicron.isFinite, layer.resistanceOhmPerMicron > 0 else {
+            guard layer.thicknessMicron.isFinite, layer.thicknessMicron > 0,
+                  layer.sheetResistanceOhmsPerSquare.isFinite, layer.sheetResistanceOhmsPerSquare > 0 else {
                 throw ElectricalSignoffError.malformedTopology("layer \(layer.layer) has invalid electrical geometry")
             }
         }
@@ -429,8 +440,8 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
     ) -> [String: Double] {
         physical.routes.reduce(into: [String: Double]()) { result, route in
             for segment in route.segments {
-                let dx = Double(segment.x2 - segment.x1) / Double(unitsPerMicron)
-                let dy = Double(segment.y2 - segment.y1) / Double(unitsPerMicron)
+                let dx = Double(segment.x2) / Double(unitsPerMicron) - Double(segment.x1) / Double(unitsPerMicron)
+                let dy = Double(segment.y2) / Double(unitsPerMicron) - Double(segment.y1) / Double(unitsPerMicron)
                 result[route.netID, default: 0] += hypot(dx, dy)
             }
         }

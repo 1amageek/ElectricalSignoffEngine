@@ -32,6 +32,52 @@ Backends may depend on lower-level data packages. This package must never import
 
 The native backend accepts two explicit lanes: a verified canonical topology JSON artifact, or a verified JSON source bundle containing LogicDesign, PhysicalDesign, PowerIntent, PDK, canonical PEX and an electrical extraction profile. The source extractor preserves routed geometry and connectivity and blocks when current, layer, device or process semantics are unavailable. It does not silently treat GDS/OASIS bytes as electrical semantics; binary layout conversion remains an upstream adapter responsibility.
 
+## Routed width and material contract
+
+The PhysicalDesign source owns each routed segment's positive `widthDBU` and
+positive integer `unitsPerMicron`. Native extraction admits these integers only
+when they are exactly representable by the Double numerical backend, then
+converts the actual width to micrometers. An absent width is unqualified and
+throws `insufficientTopology`; nonpositive or unrepresentable width/units throw
+`malformedTopology`. Profile geometry never supplies a missing route width.
+Segment identity, net, endpoints and layer remain bound to the source.
+
+Version 2 of `ElectricalTopologyExtractionProfile.LayerRule` declares a uniform
+sheet material through `sheetResistanceOhmsPerSquare` and `thicknessMicron`.
+Both are explicit finite positive characterization inputs. With no PEX
+resistance for the net, the native law is `R = Rsheet * centerlineLength / W`,
+using the same micrometer unit for length and actual width. The cross-section
+`W * thickness` must be finite and positive. Unsupported width or material
+semantics fail rather than infer geometry, process defaults or coefficients.
+The old ambiguous profile width and resistance-per-length fields are removed;
+old profiles have no compatibility conversion and require explicit migration.
+Caller-owned profile artifacts retain the material law and its input identity;
+PDK identity/rule-limit binding does not qualify the sheet coefficients.
+
+When canonical PEX supplies net resistance, that measured input remains the
+resistance authority under the existing length allocation; it is not scaled by
+the sheet model or route width. The actual route width still determines EM
+cross-section. Native PI solves the retained resistor topology, computes IR
+drop from solved node voltages, and computes `J = I / (W * thickness)` from
+solved segment current. Extraction and PI do not claim electromagnetic or
+foundry qualification from this uniform-sheet model.
+
+```text
+Verified PhysicalDesign width + units -> actual segment W
+Verified profile v2 sheet material -> R = Rsheet * L / W (without PEX R)
+Canonical PEX R ---------------------> retained R (when present)
+Retained R -> native network solve -> IR, I -> J using actual W * thickness
+```
+
+`ExtractionTests` owns source JSON width preservation, direct extractor width
+admission, independent one-resistor R/IR/J values for two actual widths,
+unknown/invalid width rejection, material/schema boundaries, PEX resistance
+preservation, exact artifact loading and pre-execution aggregate cancellation.
+The numerical fixture is explicitly synthetic, not a process qualification
+corpus. Existing engine and evidence suites verify the affected public
+composition. Xcircuite owns host fixture/profile migration and final retained
+stage integration; PhysicalDesign owns source geometry qualification.
+
 ## Trust model
 
 Kernel availability, corpus validation, oracle correlation, process-scoped qualification and release approval are distinct states. The package reports capability and evidence; Xcircuite and ToolQualification apply flow policy.

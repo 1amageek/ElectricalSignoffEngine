@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ElectricalTopologyExtractionProfile: Sendable, Hashable, Codable {
-    public static let currentSchemaVersion = 1
+    public static let currentSchemaVersion = 2
 
     public struct NetRule: Sendable, Hashable, Codable {
         public var netID: String
@@ -68,15 +68,14 @@ public struct ElectricalTopologyExtractionProfile: Sendable, Hashable, Codable {
 
     public struct LayerRule: Sendable, Hashable, Codable {
         public var layer: Int
-        public var widthMicron: Double
         public var thicknessMicron: Double
-        public var resistanceOhmPerMicron: Double
+        /// Explicit uniform-sheet characterization; physical route width is a separate input.
+        public var sheetResistanceOhmsPerSquare: Double
 
-        public init(layer: Int, widthMicron: Double, thicknessMicron: Double, resistanceOhmPerMicron: Double) {
+        public init(layer: Int, thicknessMicron: Double, sheetResistanceOhmsPerSquare: Double) {
             self.layer = layer
-            self.widthMicron = widthMicron
             self.thicknessMicron = thicknessMicron
-            self.resistanceOhmPerMicron = resistanceOhmPerMicron
+            self.sheetResistanceOhmsPerSquare = sheetResistanceOhmsPerSquare
         }
     }
 
