@@ -662,7 +662,7 @@ private struct FixtureProject: Sendable {
             ],
             design: LogicDesignReference(artifact: designBinding.reference, topDesignName: "fixture_top", designDigest: topology.designDigest),
             physicalDesign: PhysicalDesignReference(layoutArtifact: physicalBinding, topCell: topology.topCell, layoutDigest: topology.layoutDigest),
-            pdk: PDKReference(
+            pdk: try PDKReference(
                 manifest: pdkBinding.reference,
                 manifestLocator: ArtifactLocator(
                     location: try ArtifactLocation(workspaceRelativePath: pdkBinding.sourcePath),
@@ -671,8 +671,7 @@ private struct FixtureProject: Sendable {
                     format: .json
                 ),
                 processID: "fixture",
-                version: "1",
-                digest: pdkBinding.reference.digest.hexadecimalValue
+                version: "1"
             ),
             parasitics: parasiticBinding.reference,
             topologyArtifact: topologyBinding.reference

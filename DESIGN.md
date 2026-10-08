@@ -96,3 +96,16 @@ An oracle observation is independent only when its immutable qualification
 artifact binds a distinct oracle binary and exact input/output artifacts to the
 same process scope. A native-only pass is corpus evidence; it is not process
 qualification.
+
+## Exact PDK Identity Dependency Adoption
+
+[Package.swift](Package.swift) owns the exact revisions consumed by this package.
+This adoption consumes the updated PDKCore product directly or transitively.
+[Checked PDK identity values](../PDKKit/Sources/PDKCore/Identity/DESIGN.md)
+and their immutable schema-2 representation remain owned by the lower contract.
+Manifest discovery/exact loading remains owned by
+[PDKDiscovery](../PDKKit/Sources/PDKDiscovery/ManifestLoading/DESIGN.md).
+Transitive revisions must agree with the composing Xcircuite graph without overrides.
+This dependency change preserves this package's domain implementation; lower
+behavioral evidence and host identity/provenance tests establish the consumed
+contract, not process qualification or unexecuted domain test coverage.

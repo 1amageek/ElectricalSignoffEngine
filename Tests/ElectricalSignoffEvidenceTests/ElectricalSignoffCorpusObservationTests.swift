@@ -128,17 +128,20 @@ struct ElectricalSignoffEvidenceTests {
             reference: reference,
             availability: availability
         )
+        let manifestReference = try ArtifactReference(digest: reference.digest, byteCount: reference.byteCount,
+            descriptor: ArtifactDescriptor(role: .input, kind: .technology, format: .json))
+        let manifestBinding = try ElectricalArtifactBinding(logicalID: "fixture-pdk", reference: manifestReference, availability: availability)
         let request = ElectricalSignoffRequest(
             runID: "corpus-run",
-            inputBindings: [binding],
+            inputBindings: [binding, manifestBinding],
             design: LogicDesignReference(artifact: reference, topDesignName: "top", designDigest: "design"),
             physicalDesign: PhysicalDesignReference(
                 layoutArtifact: physicalBinding,
                 topCell: "top",
                 layoutDigest: "layout"
             ),
-            pdk: PDKReference(
-                manifest: reference,
+            pdk: try PDKReference(
+                manifest: manifestReference,
                 manifestLocator: ArtifactLocator(
                     location: try ArtifactLocation(workspaceRelativePath: "fixture.json"),
                     role: .input,
@@ -146,8 +149,7 @@ struct ElectricalSignoffEvidenceTests {
                     format: .json
                 ),
                 processID: "fixture",
-                version: "1",
-                digest: reference.digest.hexadecimalValue
+                version: "1"
             ),
             configuration: ElectricalSignoffConfiguration(requiredAxes: [.erc])
         )

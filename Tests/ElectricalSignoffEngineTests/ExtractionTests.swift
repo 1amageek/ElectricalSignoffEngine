@@ -370,7 +370,7 @@ struct ExtractionTests {
                 topCell: "top",
                 layoutDigest: fixture.request.physicalDesign.layoutDigest
             ),
-            pdk: PDKReference(
+            pdk: try PDKReference(
                 manifest: pdkBinding.reference,
                 manifestLocator: ArtifactLocator(
                     location: try ArtifactLocation(workspaceRelativePath: pdkBinding.sourcePath),
@@ -379,8 +379,7 @@ struct ExtractionTests {
                     format: .json
                 ),
                 processID: "fixture",
-                version: "1",
-                digest: pdkBinding.reference.digest.hexadecimalValue
+                version: "1"
             ),
             powerIntent: PowerIntentReference(
                 artifact: powerIntentBinding.reference,
@@ -497,8 +496,10 @@ private struct ExtractionFixture: Sendable {
         request.design.artifact = design.reference
         request.physicalDesign.layoutArtifact = try PhysicalDesignArtifactBinding(
             logicalID: physical.logicalID, reference: physical.reference, availability: physical.availability)
-        request.pdk.manifest = pdk.reference
-        request.pdk.digest = pdk.reference.digest.hexadecimalValue
+        request.pdk = try PDKReference(manifest: pdk.reference,
+            manifestLocator: ArtifactLocator(location: try ArtifactLocation(workspaceRelativePath: pdk.sourcePath),
+                role: pdk.reference.descriptor.role, kind: pdk.reference.descriptor.kind, format: pdk.reference.descriptor.format),
+            processID: fixture.sources.pdk.processID, version: fixture.sources.pdk.version)
         request.parasitics = parasitics.reference
         request.topologyProfileArtifact = profileBinding.reference
         request.processRuleArtifact = processRules.reference
@@ -641,7 +642,7 @@ private struct ExtractionFixture: Sendable {
                 topCell: "top",
                 layoutDigest: "layout-fixture"
             ),
-            pdk: PDKReference(
+            pdk: try PDKReference(
                 manifest: pdkBinding.reference,
                 manifestLocator: ArtifactLocator(
                     location: try ArtifactLocation(workspaceRelativePath: pdkBinding.sourcePath),
@@ -650,8 +651,7 @@ private struct ExtractionFixture: Sendable {
                     format: .json
                 ),
                 processID: "fixture",
-                version: "1",
-                digest: String(repeating: "a", count: 64)
+                version: "1"
             ),
             topologyProfileArtifact: profileBinding.reference,
             processRuleArtifact: processRuleBinding.reference
