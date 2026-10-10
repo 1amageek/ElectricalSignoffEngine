@@ -1,4 +1,4 @@
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 import PackageDescription
 
 let circuiteFoundationDependency: Package.Dependency = .package(
@@ -11,10 +11,10 @@ let logicDesignDependency: Package.Dependency = .package(
     revision: "d13cebf1454e124a352f87186a22a70ef47d99a5"
 )
 
-let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git", revision: "c3491863601c16357e40e57dd2f6a7b648535c6a"
+let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git", revision: "58fa393275080e0a88dc8ac9f8a95fc0c054b019"
 )
 
-let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "5af2c8932f2ab0c399f98e8725d68d8e0e06fb76"
+let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "f3e293a3e688f49366d208a385ea25b254569570"
 )
 
 let pexEngineDependency: Package.Dependency = .package(
@@ -24,7 +24,7 @@ let pexEngineDependency: Package.Dependency = .package(
 
 let package = Package(
     name: "ElectricalSignoffEngine",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS("27.0")],
     products: [
         .library(name: "ElectricalSignoffCore", targets: ["ElectricalSignoffCore"]),
         .library(name: "PowerIntegrityEngine", targets: ["PowerIntegrityEngine"]),
