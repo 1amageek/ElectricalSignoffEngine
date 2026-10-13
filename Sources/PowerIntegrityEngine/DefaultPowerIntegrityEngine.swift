@@ -34,8 +34,14 @@ public struct DefaultPowerIntegrityEngine: PowerIntegrityAnalyzing {
 
         let vectorScale = input.topology.activityVectors.map(\.peakScale).max() ?? 1
         let condition = input.request.configuration.operatingCondition
-        let rules = input.topology.rules(for: condition)
-        let activityScale = max(0, vectorScale * condition.activityScale)
+        let rules: ElectricalTopology.RuleSet
+        let activityScale = vectorScale * condition.activityScale
+        do {
+            rules = try input.topology.rules(for: condition)
+            try ElectricalNumericValidation.requireFinite(activityScale, "activity scale")
+        } catch {
+            return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt)
+        }
         let staticSolution: PowerIntegrityNetworkSolver.Solution
         let dynamicSolution: PowerIntegrityNetworkSolver.Solution
         do {
@@ -43,22 +49,32 @@ public struct DefaultPowerIntegrityEngine: PowerIntegrityAnalyzing {
                 topology: input.topology,
                 dynamic: false,
                 activityScale: 0,
-                voltageScale: condition.supplyVoltageScale
+                voltageScale: condition.supplyVoltageScale,
+                budget: request.configuration.solverBudget
             )
             dynamicSolution = try solver.solve(
                 topology: input.topology,
                 dynamic: true,
                 activityScale: activityScale,
-                voltageScale: condition.supplyVoltageScale
+                voltageScale: condition.supplyVoltageScale,
+                budget: request.configuration.solverBudget
             )
         } catch {
             return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt)
         }
 
-        let staticDrop = worstDrop(topology: input.topology, solution: staticSolution)
-        let dynamicDrop = worstDrop(topology: input.topology, solution: dynamicSolution)
-        let segmentDensity = worstSegmentDensity(topology: input.topology, solution: dynamicSolution)
-        let viaDensity = worstViaDensity(topology: input.topology, solution: dynamicSolution)
+        let staticDrop: Drop
+        let dynamicDrop: Drop
+        let segmentDensity: Density
+        let viaDensity: Density
+        do {
+            staticDrop = try worstDrop(topology: input.topology, solution: staticSolution)
+            dynamicDrop = try worstDrop(topology: input.topology, solution: dynamicSolution)
+            segmentDensity = try worstSegmentDensity(topology: input.topology, solution: dynamicSolution)
+            viaDensity = try worstViaDensity(topology: input.topology, solution: dynamicSolution)
+        } catch {
+            return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt)
+        }
         var findings: [ElectricalSignoffPayload.Finding] = []
         var repairs: [ElectricalSignoffPayload.RepairCandidate] = []
 
@@ -240,7 +256,7 @@ public struct DefaultPowerIntegrityEngine: PowerIntegrityAnalyzing {
         var value: Double
     }
 
-    private func worstDrop(topology: ElectricalTopology, solution: PowerIntegrityNetworkSolver.Solution) -> Drop {
+    private func worstDrop(topology: ElectricalTopology, solution: PowerIntegrityNetworkSolver.Solution) throws -> Drop {
         var sourceVoltageByNet: [String: Double] = [:]
         sourceVoltageByNet.reserveCapacity(topology.sources.count)
         for source in topology.sources {
@@ -264,7 +280,9 @@ public struct DefaultPowerIntegrityEngine: PowerIntegrityAnalyzing {
         for net in topology.nets {
             let source = (sourceVoltageByNet[net.id] ?? net.nominalVoltageV ?? 0) * solution.voltageScale
             let minimum = minimumVoltageByNet[net.id] ?? source
-            let drop = max(0, source - minimum)
+            let difference = source - minimum
+            try ElectricalNumericValidation.requireFinite(difference, "IR drop")
+            let drop = max(0, difference)
             if drop > worst.value {
                 worst = Drop(netID: net.id, value: drop)
             }
@@ -272,11 +290,12 @@ public struct DefaultPowerIntegrityEngine: PowerIntegrityAnalyzing {
         return worst
     }
 
-    private func worstSegmentDensity(topology: ElectricalTopology, solution: PowerIntegrityNetworkSolver.Solution) -> Density {
+    private func worstSegmentDensity(topology: ElectricalTopology, solution: PowerIntegrityNetworkSolver.Solution) throws -> Density {
         var worst = Density(segmentID: "none", viaID: "", value: 0)
         for segment in topology.segments {
             let density = (solution.segmentCurrentsA[segment.id] ?? 0)
                 / (segment.widthMicron * segment.thicknessMicron)
+            try ElectricalNumericValidation.requireFinite(density, "current density")
             if density > worst.value {
                 worst = Density(segmentID: segment.id, viaID: "", value: density)
             }
@@ -284,11 +303,12 @@ public struct DefaultPowerIntegrityEngine: PowerIntegrityAnalyzing {
         return worst
     }
 
-    private func worstViaDensity(topology: ElectricalTopology, solution: PowerIntegrityNetworkSolver.Solution) -> Density {
+    private func worstViaDensity(topology: ElectricalTopology, solution: PowerIntegrityNetworkSolver.Solution) throws -> Density {
         var worst = Density(segmentID: "", viaID: "none", value: 0)
         for via in topology.vias {
             let density = (solution.viaCurrentsA[via.id] ?? 0)
                 / (via.cutAreaSquareMicron * Double(via.count))
+            try ElectricalNumericValidation.requireFinite(density, "current density")
             if density > worst.value {
                 worst = Density(segmentID: "", viaID: via.id, value: density)
             }

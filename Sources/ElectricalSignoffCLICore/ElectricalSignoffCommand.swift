@@ -86,6 +86,7 @@ public struct ElectricalSignoffCommand: ElectricalSignoffCommandRunning {
             let result = try await engine.execute(request, axes: axes)
             let output = try encode(result: result, pretty: options.pretty)
             try write(output, outputPath: options.outputPath)
+            if result.status == .failed || result.status == .cancelled { return 1 }
             let hasViolations = result.axisResults.values.contains {
                 $0.payload.violationCount > 0
             }

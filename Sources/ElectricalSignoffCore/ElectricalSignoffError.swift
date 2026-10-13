@@ -17,6 +17,8 @@ public enum ElectricalSignoffError: Error, Sendable, Hashable, Codable, Localize
     case conflictingArtifactBindings(identity: String)
     case invalidExecutionResult(String)
     case artifactPersistence(String)
+    case numericFailure(String)
+    case resourceLimit(String)
 
     public var errorDescription: String? {
         switch self {
@@ -48,6 +50,10 @@ public enum ElectricalSignoffError: Error, Sendable, Hashable, Codable, Localize
             return "Electrical signoff request contains conflicting availability bindings for artifact \(identity)."
         case let .invalidExecutionResult(message):
             return "Electrical signoff execution returned an invalid result: \(message)"
+        case let .numericFailure(message):
+            return "Electrical numerical evaluation failed: \(message)"
+        case let .resourceLimit(message):
+            return "Electrical solver resource limit exceeded: \(message)"
         case let .artifactPersistence(message):
             return "Electrical signoff artifact persistence failed: \(message)"
         }

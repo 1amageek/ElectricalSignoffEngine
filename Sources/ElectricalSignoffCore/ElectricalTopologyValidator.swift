@@ -42,6 +42,10 @@ public struct ElectricalTopologyValidator: Sendable {
             }
         }
         for device in topology.devices {
+            if let directions = device.terminalDirections,
+               Set(directions.keys) != Set(device.terminals.keys) {
+                throw ElectricalSignoffError.malformedTopology("device \(device.id) has incomplete terminal directions")
+            }
             guard nonEmpty(device.id), nonEmpty(device.model), !device.terminals.isEmpty else {
                 throw ElectricalSignoffError.malformedTopology("device \(device.id) is missing identity, model or terminals")
             }
@@ -99,6 +103,10 @@ public struct ElectricalTopologyValidator: Sendable {
                   segment.thicknessMicron.isFinite, segment.thicknessMicron > 0 else {
                 throw ElectricalSignoffError.malformedTopology("segment \(segment.id) has non-positive resistance or geometry")
             }
+            let crossSection = segment.widthMicron * segment.thicknessMicron
+            guard crossSection.isFinite, crossSection > 0 else {
+                throw ElectricalSignoffError.numericFailure("unrepresentable segment cross-section \(segment.id)")
+            }
             guard segment.currentA.isFinite, segment.currentA >= 0,
                   segment.currentLimitA.map({ $0.isFinite && $0 >= 0 }) ?? true else {
                 throw ElectricalSignoffError.malformedTopology("segment \(segment.id) has a negative current or current limit")
@@ -115,6 +123,10 @@ public struct ElectricalTopologyValidator: Sendable {
                   via.cutAreaSquareMicron.isFinite, via.cutAreaSquareMicron > 0,
                   via.count > 0 else {
                 throw ElectricalSignoffError.malformedTopology("via \(via.id) has invalid resistance, area or count")
+            }
+            let totalArea = via.cutAreaSquareMicron * Double(via.count)
+            guard totalArea.isFinite, totalArea > 0 else {
+                throw ElectricalSignoffError.numericFailure("unrepresentable via area \(via.id)")
             }
             guard via.currentA.isFinite, via.currentA >= 0,
                   via.currentLimitA.map({ $0.isFinite && $0 >= 0 }) ?? true else {

@@ -41,7 +41,9 @@ public struct DefaultESDEngine: ESDExecuting {
             return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt)
         }
 
-        let findings = analyze(input: input)
+        let findings: [ElectricalSignoffPayload.Finding]
+        do { findings = try analyze(input: input) }
+        catch { return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt) }
         let coveredEntities = input.topology.domains
             .filter { $0.nominalVoltageV > 0 }
             .map { "domain:\($0.id)" }
@@ -71,10 +73,10 @@ public struct DefaultESDEngine: ESDExecuting {
         }
     }
 
-    private func analyze(input: ElectricalSignoffInput) -> [ElectricalSignoffPayload.Finding] {
+    private func analyze(input: ElectricalSignoffInput) throws -> [ElectricalSignoffPayload.Finding] {
         let topology = input.topology
         let condition = input.request.configuration.operatingCondition
-        let rules = topology.rules(for: condition)
+        let rules = try topology.rules(for: condition)
         var netByID: [String: NetDescriptor] = [:]
         netByID.reserveCapacity(topology.nets.count)
         var powerNetIDsByDomain: [String: [String]] = [:]
@@ -102,6 +104,7 @@ public struct DefaultESDEngine: ESDExecuting {
         for load in topology.loads {
             stressCurrentByNet[load.netID, default: 0] +=
                 load.staticCurrentA + load.dynamicCurrentA * condition.activityScale
+            try ElectricalNumericValidation.requireFinite(stressCurrentByNet[load.netID, default: 0], "ESD stress current")
         }
         var findings: [ElectricalSignoffPayload.Finding] = []
         for domain in topology.domains where domain.nominalVoltageV > 0 {
@@ -170,16 +173,19 @@ public struct DefaultESDEngine: ESDExecuting {
                     actions: ["review_clamp_model", "check_short_path", "verify_pdk_esd_rule"]
                 ))
             }
-            if let maximumVoltage = maximumVoltageByDomain[clamp.domainID],
-               clamp.triggerVoltageV >= maximumVoltage * condition.supplyVoltageScale {
-                findings.append(finding(
-                    code: "electrical.esd.trigger-too-high",
-                    entity: clamp.id,
-                    message: "The ESD clamp trigger voltage does not protect the domain maximum voltage.",
-                    observed: clamp.triggerVoltageV,
-                    limit: maximumVoltage,
-                    actions: ["select_lower_trigger_clamp", "correct_domain_voltage"]
-                ))
+            if let maximumVoltage = maximumVoltageByDomain[clamp.domainID] {
+                let scaledMaximum = maximumVoltage * condition.supplyVoltageScale
+                try ElectricalNumericValidation.requireFinite(scaledMaximum, "ESD maximum voltage")
+                if clamp.triggerVoltageV >= scaledMaximum {
+                    findings.append(finding(
+                        code: "electrical.esd.trigger-too-high",
+                        entity: clamp.id,
+                        message: "The ESD clamp trigger voltage does not protect the domain maximum voltage.",
+                        observed: clamp.triggerVoltageV,
+                        limit: maximumVoltage,
+                        actions: ["select_lower_trigger_clamp", "correct_domain_voltage"]
+                    ))
+                }
             }
             let stressCurrent = stressCurrentByNet[clamp.protectedNetID, default: 0]
             if stressCurrent > clamp.maximumCurrentA {

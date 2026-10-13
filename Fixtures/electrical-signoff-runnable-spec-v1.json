@@ -123,7 +123,6 @@
           }
         ],
         "pdk": {
-          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
           "manifest": {
             "descriptor": {
               "format": "json",
@@ -142,7 +141,8 @@
             "role": "input"
           },
           "processID": "fixture",
-          "version": "1"
+          "version": "1",
+          "schemaVersion": 2
         },
         "physicalDesign": {
           "layoutArtifact": {
@@ -301,7 +301,6 @@
           }
         ],
         "pdk": {
-          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
           "manifest": {
             "descriptor": {
               "format": "json",
@@ -320,7 +319,8 @@
             "role": "input"
           },
           "processID": "fixture",
-          "version": "1"
+          "version": "1",
+          "schemaVersion": 2
         },
         "physicalDesign": {
           "layoutArtifact": {
@@ -479,7 +479,6 @@
           }
         ],
         "pdk": {
-          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
           "manifest": {
             "descriptor": {
               "format": "json",
@@ -498,7 +497,8 @@
             "role": "input"
           },
           "processID": "fixture",
-          "version": "1"
+          "version": "1",
+          "schemaVersion": 2
         },
         "physicalDesign": {
           "layoutArtifact": {
@@ -657,7 +657,6 @@
           }
         ],
         "pdk": {
-          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
           "manifest": {
             "descriptor": {
               "format": "json",
@@ -676,7 +675,8 @@
             "role": "input"
           },
           "processID": "fixture",
-          "version": "1"
+          "version": "1",
+          "schemaVersion": 2
         },
         "physicalDesign": {
           "layoutArtifact": {
@@ -835,7 +835,6 @@
           }
         ],
         "pdk": {
-          "digest": "553753fc8f4305d7213936439f874d84b6bfebc2db2a1d3dad2e4114c93dadc1",
           "manifest": {
             "descriptor": {
               "format": "json",
@@ -854,7 +853,8 @@
             "role": "input"
           },
           "processID": "fixture",
-          "version": "1"
+          "version": "1",
+          "schemaVersion": 2
         },
         "physicalDesign": {
           "layoutArtifact": {

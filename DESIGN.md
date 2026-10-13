@@ -122,3 +122,42 @@ is explicitly supplied by LogicDesignSerialization. Retained draft designs are
 not reinterpreted as checked actual-cell netlists or functional proofs. Domain
 algorithms and qualification policy remain unchanged; timeout-bounded host tests
 verify the consumed execution paths. No local override enters release metadata.
+
+## Stage III Native Analysis Contract
+
+The accepted scope preserves all five native axes, operating conditions,
+verified topology/source lanes, and immutable evidence. Qualification and release
+remain downstream authorities. Exact dependency selectors are root-owned.
+
+| Boundary | Required behavior |
+|---|---|
+| Numerics | Reject non-finite derived voltage, conductance, RHS, solve output, current, density, stress and lifetime before a passing metric or report can be constructed. Numerical failure is distinct from unavailable semantics and artifact persistence. |
+| Corner | Verify the exact PDK manifest identity and declared corner in both lanes. Explicit corner rules are required when the topology declares a corner map; the legacy unscoped rule set applies only to the declared typical corner. |
+| ERC | Terminal directions originate in typed gate/library source facts. Legacy non-driver devices remain consumers; an ambiguous whole-device driver without terminal directions is incomplete analysis. Required terminal voltage characterization must be present. |
+| Resources | The solver owns request-retained configurable matrix-byte and elimination-work budgets, checks integer arithmetic before allocation, and checks cancellation at net/pivot boundaries. The default budgets permit existing independent-rail fixtures; exceeding a budget is a typed refusal, never a partial result. |
+| Evidence | Completed axis payloads retain finite metrics, coherent violation/findings, complete coverage, exact payload/request identity and input artifacts. Persistence and reload must preserve these bindings. |
+| CLI | Completed clean/violating, blocked, failed and cancelled execution have truthful exit status. Checked fixtures use the consumed exact PDK/Physical/PEX schemas. |
+
+```text
+Verified inputs -> exact identity/corner admission -> axis semantic admission
+    -> bounded cancellable native calculation -> finite/coherent payload
+    -> immutable report -> retained result -> concrete Host consumer
+```
+
+The topology-extraction child remains authoritative for route-length PEX R
+allocation and sheet resistance. Via records support the existing characterized
+current-density checks; they do not establish a cross-layer resistor graph or
+exact branch physics. No new inference or process model is introduced.
+
+Verification uses independent analytic fixtures and concrete counterexamples:
+finite overflow, unknown corner, floating input of a driver, missing voltage,
+solver budget exhaustion, cancellation, invalid completed evidence, CLI status,
+source capture/reload, route-width and PEX length allocation. API and actual built
+CLI proofs precede the coherent owner commit. Exact Host/Studio adoption and
+cumulative same-candidate proof remain system-owned.
+
+The default solver budget is 64 MiB for two dense matrices/row metadata/RHS and
+100 million conservative elimination work units per solve. Positive caller
+budgets may vary; checked overflow and pre-allocation admission always apply.
+Changing defaults requires the independent-rail latency and exact budget-boundary
+proof. These are execution limits, not a process qualification claim.

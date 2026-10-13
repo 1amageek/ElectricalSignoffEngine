@@ -23,11 +23,14 @@ public struct DefaultERCEngine: ERCExecuting {
         let input: ElectricalSignoffInput
         do {
             input = try await support.load(request: request)
+            try validateSemantics(input.topology)
         } catch {
             return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt)
         }
 
-        let findings = analyze(input: input)
+        let findings: [ElectricalSignoffPayload.Finding]
+        do { findings = try analyze(input: input) }
+        catch { return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt) }
         let coveredEntities =
             input.topology.nets.map { "net:\($0.id)" }
             + input.topology.devices.map { "device:\($0.id)" }
@@ -65,7 +68,23 @@ public struct DefaultERCEngine: ERCExecuting {
         }
     }
 
-    private func analyze(input: ElectricalSignoffInput) -> [ElectricalSignoffPayload.Finding] {
+    private func validateSemantics(_ topology: ElectricalTopology) throws {
+        let nets = Dictionary(uniqueKeysWithValues: topology.nets.map { ($0.id, $0) })
+        for device in topology.devices {
+            guard device.maxTerminalVoltageV != nil,
+                  device.terminals.values.allSatisfy({ nets[$0]?.nominalVoltageV != nil }) else {
+                throw ElectricalSignoffError.insufficientTopology("ERC device \(device.id) lacks terminal voltage characterization")
+            }
+            // FIXME(INCOMPLETE_IMPLEMENTATION): Legacy whole-device driver flags do not
+            // encode terminal direction. Native ERC must not complete this callable
+            // path until explicit typed terminal directions cover every terminal.
+            guard !device.isDriver || device.terminalDirections != nil else {
+                throw ElectricalSignoffError.insufficientTopology("ERC driver \(device.id) lacks terminal directions")
+            }
+        }
+    }
+
+    private func analyze(input: ElectricalSignoffInput) throws -> [ElectricalSignoffPayload.Finding] {
         let topology = input.topology
         let condition = input.request.configuration.operatingCondition
         var netByID: [String: NetDescriptor] = [:]
@@ -85,9 +104,9 @@ public struct DefaultERCEngine: ERCExecuting {
         var connectedNetIDs: Set<String> = []
         var driverNets: Set<String> = []
         for device in topology.devices {
-            for netID in device.terminals.values {
+            for (terminal, netID) in device.terminals {
                 connectedNetIDs.insert(netID)
-                if device.isDriver {
+                if let direction = device.terminalDirections?[terminal], direction != .input {
                     driverNets.insert(netID)
                 }
             }
@@ -134,14 +153,17 @@ public struct DefaultERCEngine: ERCExecuting {
                     continue
                 }
                 if let maximumVoltage = device.maxTerminalVoltageV,
-                   let nominalVoltage = net.nominalVoltageV,
-                   nominalVoltage * condition.supplyVoltageScale > maximumVoltage {
-                    findings.append(finding(
-                        code: "electrical.erc.overstress",
-                        entity: "\(device.id):\(netID)",
-                        message: "The connected net nominal voltage exceeds the device terminal limit.",
-                        actions: ["insert_level_shifter", "change_device_variant", "correct_power_domain_assignment"]
-                    ))
+                   let nominalVoltage = net.nominalVoltageV {
+                    let voltage = nominalVoltage * condition.supplyVoltageScale
+                    try ElectricalNumericValidation.requireFinite(voltage, "ERC terminal voltage")
+                    if voltage > maximumVoltage {
+                        findings.append(finding(
+                            code: "electrical.erc.overstress",
+                            entity: "\(device.id):\(netID)",
+                            message: "The connected net nominal voltage exceeds the device terminal limit.",
+                            actions: ["insert_level_shifter", "change_device_variant", "correct_power_domain_assignment"]
+                        ))
+                    }
                 }
                 if let deviceDomain = device.domainID,
                    let netDomain = net.domainID,

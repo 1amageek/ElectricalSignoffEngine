@@ -12,6 +12,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
     public init() {}
 
     public func extract(_ sources: ElectricalTopologySourceBundle) throws -> ElectricalTopology {
+        try Task.checkCancellation()
         try validateProfile(sources.profile)
         guard !sources.pdk.processID.isEmpty, !sources.pdk.version.isEmpty else {
             throw ElectricalSignoffError.insufficientTopology("PDK identity is required for canonical extraction")
@@ -94,6 +95,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
             result[net.name.value] = net.totalResistanceOhm
         }
         for route in physical.routes {
+            try Task.checkCancellation()
             for routeSegment in route.segments {
                 guard let widthDBU = routeSegment.widthDBU else {
                     throw ElectricalSignoffError.insufficientTopology("route segment \(routeSegment.id) has unqualified width")
@@ -189,6 +191,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                 }
                 ?? ElectricalTopologyExtractionProfile.DeviceRule(master: cell.type, model: cell.type)
             var terminals: [String: String] = [:]
+            var terminalDirections: [String: ElectricalTerminalDirection] = [:]
             for pin in cell.pins {
                 guard let netID = pin.netID else {
                     continue
@@ -198,6 +201,11 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                     ?? "gate-pin:\(cell.id):\(pin.name)"
                 try nodeBuilder.add(id: nodeID, netID: netID)
                 terminals[pin.name] = netID
+                terminalDirections[pin.name] = switch pin.direction {
+                case .input: .input
+                case .output: .output
+                case .inOut: .inOut
+                }
                 devicePinNodes.append((cell, pin, nodeID))
             }
             devices.append(ElectricalTopology.Device(
@@ -207,6 +215,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
                 domainID: rule.domainID,
                 maxTerminalVoltageV: rule.maxTerminalVoltageV,
                 isDriver: rule.isDriver,
+                terminalDirections: terminalDirections,
                 wellID: rule.wellID,
                 widthMicron: physicalCell.map { Double($0.width) / Double(unitsPerMicron) },
                 lengthMicron: physicalCell.map { Double($0.height) / Double(unitsPerMicron) }
@@ -296,6 +305,7 @@ public struct NativeElectricalTopologyExtractor: ElectricalTopologyExtracting {
             powerIntentDigest: powerIntentDigest,
             rulesByCorner: rulesByCorner
         )
+        try Task.checkCancellation()
         try ElectricalTopologyValidator().validate(topology)
         return topology
     }

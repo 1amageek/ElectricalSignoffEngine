@@ -24,6 +24,7 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
     }
 
     public func load(request: ElectricalSignoffRequest) async throws -> ElectricalTopologySourceBundle {
+        try Task.checkCancellation()
         try request.validate()
         guard let profileReference = request.topologyProfileArtifact else {
             throw ElectricalSignoffError.insufficientTopology(
@@ -135,6 +136,8 @@ public actor LocalElectricalTopologySourceLoader: ElectricalTopologySourceLoadin
         for binding in bindings where result[binding.reference] == nil {
             do {
                 result[binding.reference] = try await artifactReader.data(for: binding)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw ElectricalSignoffError.artifactIntegrity(
                     path: binding.materializationDescription,

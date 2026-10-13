@@ -40,8 +40,11 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
     }
 
     public func load(request: ElectricalSignoffRequest) async throws -> ElectricalSignoffInput {
+        try Task.checkCancellation()
         try request.validate()
-        return try await loader.load(request: request)
+        let input = try await loader.load(request: request)
+        try Task.checkCancellation()
+        return input
     }
 
     public func completedEnvelope(
@@ -50,6 +53,17 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
         payload: ElectricalSignoffPayload,
         startedAt: Date
     ) async throws -> ElectricalSignoffResult {
+        try Task.checkCancellation()
+        try payload.validateCompletedNumerics()
+        guard let identity = payload.provenance,
+              identity.designDigest == request.design.designDigest,
+              identity.layoutDigest == request.physicalDesign.layoutDigest,
+              identity.pdkDigest == request.pdk.digest,
+              identity.parasiticDigest == request.parasitics?.digest.hexadecimalValue,
+              identity.topCell == request.physicalDesign.topCell,
+              Set(identity.inputArtifactIDs) == Set(request.executionInputArtifacts.map { $0.id.description }) else {
+            throw ElectricalSignoffError.invalidExecutionResult("payload identity does not match the exact request")
+        }
         guard payload.analysisCoverage.isComplete else {
             let omitted = payload.analysisCoverage.omittedEntityIDs
             let reason = omitted.isEmpty
@@ -105,6 +119,11 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
         error: Error,
         startedAt: Date
     ) throws -> ElectricalSignoffResult {
+        try Task.checkCancellation()
+        if error is CancellationError { throw CancellationError() }
+        if let signoffError = error as? ElectricalSignoffError, case .numericFailure = signoffError {
+            return try failedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt)
+        }
         let diagnostic = try diagnostic(for: error, severity: .error)
         return try ElectricalSignoffResult(
             schemaVersion: ElectricalSignoffRequest.currentSchemaVersion,
@@ -132,6 +151,8 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
         error: Error,
         startedAt: Date
     ) throws -> ElectricalSignoffResult {
+        try Task.checkCancellation()
+        if error is CancellationError { throw CancellationError() }
         let diagnostic = try diagnostic(for: error, severity: .error)
         return try ElectricalSignoffResult(
             schemaVersion: ElectricalSignoffRequest.currentSchemaVersion,
@@ -268,6 +289,8 @@ public struct ElectricalSignoffExecutionSupport: Sendable {
         case .missingArtifactBinding: return "electrical.input.binding-missing"
         case .conflictingArtifactBindings: return "electrical.input.binding-conflict"
         case .invalidExecutionResult: return "electrical.execution.result-invalid"
+        case .numericFailure: return "electrical.numeric.invalid"
+        case .resourceLimit: return "electrical.resource.limit"
         case .artifactPersistence: return "electrical.artifact.persistence-failed"
         }
     }

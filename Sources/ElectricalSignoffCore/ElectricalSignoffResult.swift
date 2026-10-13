@@ -53,6 +53,11 @@ public struct ElectricalSignoffResult: Sendable, Hashable, Codable, ArtifactProd
             )
         }
         if status == .completed {
+            try payload.validateCompletedNumerics()
+            guard let identity = payload.provenance,
+                  Set(identity.inputArtifactIDs) == Set(provenance.inputs.map { $0.id.description }) else {
+                throw ElectricalSignoffError.invalidExecutionResult("payload inputs disagree with execution provenance")
+            }
             guard payload.analysisCoverage.isComplete,
                   payload.provenance != nil,
                   !artifactBindings.isEmpty else {

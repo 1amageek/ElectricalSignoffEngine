@@ -259,6 +259,7 @@ struct ExtractionTests {
         #expect(topology.loads.count == 1)
         #expect(topology.loads[0].nodeID == "pin:U1:VDD:p-vdd")
         #expect(topology.devices.first?.model == "INV_MODEL")
+        #expect(topology.devices.first?.terminalDirections == ["VDD": .input, "VSS": .input, "Y": .output])
     }
 
     @Test("missing characterization blocks extraction instead of inventing current", .timeLimit(.minutes(1)))

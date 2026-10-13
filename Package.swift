@@ -8,18 +8,18 @@ let circuiteFoundationDependency: Package.Dependency = .package(
 
 let logicDesignDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/LogicDesign.git",
-    revision: "46b75742992299b370cb7db742a579d4f21e9863"
+    revision: "8dac4be0992607caeeaecb4a41e68b6cb47f72bd"
 )
 
-let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git", revision: "4bd00d6c7cecc5ef1d5854d60f310fb94a3045b9"
+let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git", revision: "d827034e21b581443e52d7f6bb961b023ee26189"
 )
 
-let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "aa8c6e88bf37d463e56026522e98f17768529b0c"
+let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "eaaddf9166bc05745de3ea6ec56b3d86406496f4"
 )
 
 let pexEngineDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/PEXEngine.git",
-    revision: "6fdd2e1a6a8183e5e1196455bc8741063111206e"
+    revision: "132c2120fd1a32a6c65c6e09627ff5f06e1af4f6"
 )
 
 let package = Package(

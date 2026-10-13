@@ -61,6 +61,7 @@ public struct ElectricalTopology: Sendable, Hashable, Codable {
         public var terminals: [String: String]
         public var domainID: String?
         public var maxTerminalVoltageV: Double?
+        public var terminalDirections: [String: ElectricalTerminalDirection]?
         public var isDriver: Bool
         public var wellID: String?
         public var widthMicron: Double?
@@ -73,6 +74,7 @@ public struct ElectricalTopology: Sendable, Hashable, Codable {
             domainID: String? = nil,
             maxTerminalVoltageV: Double? = nil,
             isDriver: Bool = false,
+            terminalDirections: [String: ElectricalTerminalDirection]? = nil,
             wellID: String? = nil,
             widthMicron: Double? = nil,
             lengthMicron: Double? = nil
@@ -82,6 +84,7 @@ public struct ElectricalTopology: Sendable, Hashable, Codable {
             self.terminals = terminals
             self.domainID = domainID
             self.maxTerminalVoltageV = maxTerminalVoltageV
+            self.terminalDirections = terminalDirections
             self.isDriver = isDriver
             self.wellID = wellID
             self.widthMicron = widthMicron
@@ -480,7 +483,11 @@ public struct ElectricalTopology: Sendable, Hashable, Codable {
         rulesByCorner = try container.decode([String: RuleSet].self, forKey: .rulesByCorner)
     }
 
-    public func rules(for condition: ElectricalOperatingCondition) -> RuleSet {
-        rulesByCorner[condition.pdkCornerID] ?? rules
+    public func rules(for condition: ElectricalOperatingCondition) throws -> RuleSet {
+        if let rules = rulesByCorner[condition.pdkCornerID] { return rules }
+        guard rulesByCorner.isEmpty, condition.pdkCornerID == "typical" else {
+            throw ElectricalSignoffError.insufficientTopology("no topology rule exists for PDK corner \(condition.pdkCornerID)")
+        }
+        return rules
     }
 }

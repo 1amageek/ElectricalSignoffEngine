@@ -167,6 +167,24 @@ public struct ElectricalSignoffPayload: Sendable, Hashable, Codable {
         self.analysisCoverage = analysisCoverage
     }
 
+    public func validateCompletedNumerics() throws {
+        guard violationCount >= 0, violationCount == findings.count else {
+            throw ElectricalSignoffError.invalidExecutionResult("violation count and findings disagree")
+        }
+        if let worstMetric { try ElectricalNumericValidation.requireFinite(worstMetric, "worst metric") }
+        guard Set(metrics.map(\.name)).count == metrics.count else {
+            throw ElectricalSignoffError.invalidExecutionResult("metric names must be unique")
+        }
+        for metric in metrics {
+            try ElectricalNumericValidation.requireFinite(metric.value, "metric \(metric.name)")
+            if let limit = metric.limit { try ElectricalNumericValidation.requireFinite(limit, "metric limit") }
+        }
+        for finding in findings {
+            if let observed = finding.observedValue { try ElectricalNumericValidation.requireFinite(observed, "finding observed value") }
+            if let limit = finding.limitValue { try ElectricalNumericValidation.requireFinite(limit, "finding limit") }
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case axis
         case cornerID

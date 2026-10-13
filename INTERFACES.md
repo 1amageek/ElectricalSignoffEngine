@@ -51,3 +51,14 @@ authorization belongs to `ReleaseEngine`.
 
 Xcircuite invokes the public protocols directly and persists returned artifacts
 in its workspace store. No runtime adapter is part of this package.
+
+## Native Analysis Admission
+
+[The owning Stage III contract](DESIGN.md#stage-iii-native-analysis-contract)
+defines numerical, corner, terminal-direction and resource admission.
+`ElectricalTopology.Device.terminalDirections` retains explicit typed source
+facts. Legacy non-drivers decode as consumers; ambiguous legacy drivers refuse
+ERC. `ElectricalSignoffConfiguration.solverBudget` is retained in the request;
+old configuration JSON adopts the documented defaults. `rules(for:)` throws when
+no admitted corner rule exists. Numerical failure is `failed`, missing semantics
+or exhausted budget is `blocked`, and cancellation propagates.

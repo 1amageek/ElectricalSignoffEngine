@@ -24,7 +24,9 @@ public struct DefaultAgingEngine: AgingAnalyzing {
             return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt)
         }
 
-        let result = analyze(input: input)
+        let result: Result
+        do { result = try analyze(input: input) }
+        catch { return try support.blockedEnvelope(request: request, axis: axis, error: error, startedAt: startedAt) }
         let expectedEntities = input.topology.devices.map { "device:\($0.id)" }
         let analyzedEntities = input.topology.agingModels.map {
             "device:\($0.deviceID)"
@@ -56,7 +58,7 @@ public struct DefaultAgingEngine: AgingAnalyzing {
         var findings: [ElectricalSignoffPayload.Finding]
     }
 
-    private func analyze(input: ElectricalSignoffInput) -> Result {
+    private func analyze(input: ElectricalSignoffInput) throws -> Result {
         let topology = input.topology
         let condition = input.request.configuration.operatingCondition
         let netByID = Dictionary(uniqueKeysWithValues: topology.nets.map { ($0.id, $0) })
@@ -64,14 +66,27 @@ public struct DefaultAgingEngine: AgingAnalyzing {
         var findings: [ElectricalSignoffPayload.Finding] = []
         for model in topology.agingModels {
             let device = topology.devices.first { $0.id == model.deviceID }
-            let voltage = (device?.terminals.values.compactMap { netByID[$0]?.nominalVoltageV }.max() ?? model.referenceVoltageV)
-                * condition.supplyVoltageScale
+            guard let device,
+                  device.terminals.values.allSatisfy({ netByID[$0]?.nominalVoltageV != nil }),
+                  let nominalVoltage = device.terminals.values.compactMap({ netByID[$0]?.nominalVoltageV }).max() else {
+                throw ElectricalSignoffError.insufficientTopology("aging device \(model.deviceID) lacks terminal voltage characterization")
+            }
+            let voltage = nominalVoltage * condition.supplyVoltageScale
+            try ElectricalNumericValidation.requireFinite(voltage, "aging voltage")
             let voltageRatio = max(0.01, voltage / max(model.referenceVoltageV, 0.001))
-            let temperatureFactor = exp(max(0, condition.temperatureC - model.referenceTemperatureC) * max(model.tddbCoefficient, 0) / 100)
+            let temperatureDifference = condition.temperatureC - model.referenceTemperatureC
+            try ElectricalNumericValidation.requireFinite(temperatureDifference, "aging temperature difference")
+            let temperatureExponent = max(0, temperatureDifference) * model.tddbCoefficient / 100
+            try ElectricalNumericValidation.requireFinite(temperatureExponent, "aging temperature exponent")
+            let temperatureFactor = exp(temperatureExponent)
             let nbtiFactor = pow(voltageRatio, max(model.nbtiCoefficient, 0))
             let hciFactor = pow(max(model.dutyCycle, 0.001), max(model.hciCoefficient, 0))
             let stress = max(1, nbtiFactor * hciFactor * temperatureFactor)
+            for value in [voltageRatio, temperatureFactor, nbtiFactor, hciFactor, stress] {
+                try ElectricalNumericValidation.requireFinite(value, "aging stress factor")
+            }
             let lifetime = model.lifetimeHoursAtReference / stress
+            try ElectricalNumericValidation.requireFinite(lifetime, "aging lifetime")
             minimumLifetime = min(minimumLifetime, lifetime)
             if lifetime < input.request.configuration.minimumLifetimeHours {
                 findings.append(ElectricalSignoffPayload.Finding(

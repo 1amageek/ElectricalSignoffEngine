@@ -38,8 +38,16 @@ public struct PowerIntegrityNetworkSolver: Sendable {
         topology: ElectricalTopology,
         dynamic: Bool,
         activityScale: Double,
-        voltageScale: Double = 1
+        voltageScale: Double = 1,
+        budget: ElectricalSolverBudget = ElectricalSolverBudget()
     ) throws -> Solution {
+        try Task.checkCancellation()
+        try budget.validate()
+        try ElectricalTopologyValidator().validate(topology)
+        guard activityScale.isFinite, activityScale >= 0, voltageScale.isFinite, voltageScale > 0 else {
+            throw ElectricalSignoffError.invalidConfiguration("solver scales must be finite and non-negative with positive voltage")
+        }
+        var workUnits = 0
         var sourceIndexByNode: [String: Int] = [:]
         sourceIndexByNode.reserveCapacity(topology.sources.count)
         for sourceIndex in topology.sources.indices {
@@ -54,7 +62,9 @@ public struct PowerIntegrityNetworkSolver: Sendable {
         nodeVoltages.reserveCapacity(topology.nodes.count)
         let effectiveVoltageScale = max(0, voltageScale)
         for source in topology.sources {
-            nodeVoltages[source.nodeID] = source.voltageV * effectiveVoltageScale
+            let voltage = source.voltageV * effectiveVoltageScale
+            try ElectricalNumericValidation.requireFinite(voltage, "scaled source voltage")
+            nodeVoltages[source.nodeID] = voltage
         }
 
         let effectiveActivityScale = dynamic ? max(0, activityScale) : 0
@@ -80,6 +90,7 @@ public struct PowerIntegrityNetworkSolver: Sendable {
         }
         let analyzedNetKinds: Set<ElectricalTopology.NetKind> = [.power, .ground, .substrate, .analog]
         for net in topology.nets where analyzedNetKinds.contains(net.kind) {
+            try Task.checkCancellation()
             let nodeIndices = nodeIndicesByNet[net.id] ?? []
             let unknownNodeIndices = nodeIndices.filter {
                 sourceIndexByNode[topology.nodes[$0].id] == nil
@@ -92,6 +103,7 @@ public struct PowerIntegrityNetworkSolver: Sendable {
             for (matrixIndex, nodeIndex) in unknownNodeIndices.enumerated() {
                 indexByNode[topology.nodes[nodeIndex].id] = matrixIndex
             }
+            try admitMatrix(nodeCount: unknownNodeIndices.count, budget: budget, workUnits: &workUnits)
             var matrix = Array(
                 repeating: Array(repeating: 0.0, count: unknownNodeIndices.count),
                 count: unknownNodeIndices.count
@@ -101,6 +113,7 @@ public struct PowerIntegrityNetworkSolver: Sendable {
             for segmentIndex in segmentIndicesByNet[net.id] ?? [] {
                 let segment = topology.segments[segmentIndex]
                 let conductance = 1 / segment.resistanceOhm
+                try ElectricalNumericValidation.requireFinite(conductance, "segment conductance")
                 let fromUnknown = indexByNode[segment.fromNodeID]
                 let toUnknown = indexByNode[segment.toNodeID]
                 let fromSourceIndex = sourceIndexByNode[segment.fromNodeID]
@@ -134,6 +147,9 @@ public struct PowerIntegrityNetworkSolver: Sendable {
                 rhs[index] -= current
             }
 
+            guard matrix.allSatisfy({ $0.allSatisfy(\.isFinite) }), rhs.allSatisfy(\.isFinite) else {
+                throw ElectricalSignoffError.numericFailure("non-finite assembled system for net \(net.id)")
+            }
             let voltages = try solveLinearSystem(matrix: matrix, rhs: rhs, netID: net.id)
             for nodeIndex in unknownNodeIndices {
                 let node = topology.nodes[nodeIndex]
@@ -167,6 +183,7 @@ public struct PowerIntegrityNetworkSolver: Sendable {
                 let toVoltage = nodeVoltages[segment.toNodeID] ?? 0
                 current = abs(fromVoltage - toVoltage) / segment.resistanceOhm
             }
+            try ElectricalNumericValidation.requireFinite(current, "segment current")
             segmentCurrents[segment.id] = current
             segmentCurrentByNode[segment.fromNodeID, default: 0] += current
             segmentCurrentByNode[segment.toNodeID, default: 0] += current
@@ -207,6 +224,14 @@ public struct PowerIntegrityNetworkSolver: Sendable {
                 + loadCurrentByNode[source.nodeID, default: 0]
         }
 
+        guard segmentCurrentByNode.values.allSatisfy(\.isFinite),
+              loadCurrentByNode.values.allSatisfy(\.isFinite),
+              loadCurrentByNetAndNode.values.allSatisfy(\.isFinite),
+              viaCurrents.values.allSatisfy(\.isFinite),
+              sourceCurrents.values.allSatisfy(\.isFinite) else {
+            throw ElectricalSignoffError.numericFailure("non-finite accumulated current")
+        }
+        try Task.checkCancellation()
         return Solution(
             nodeVoltages: nodeVoltages,
             segmentCurrentsA: segmentCurrents,
@@ -218,10 +243,16 @@ public struct PowerIntegrityNetworkSolver: Sendable {
     }
 
     private func solveLinearSystem(matrix: [[Double]], rhs: [Double], netID: String) throws -> [Double] {
+        let originalMatrix = matrix
+        let originalRHS = rhs
         var matrix = matrix
         var rhs = rhs
         let count = rhs.count
         for pivot in 0..<count {
+            try Task.checkCancellation()
+            guard rhs.allSatisfy(\.isFinite), matrix.allSatisfy({ $0.allSatisfy(\.isFinite) }) else {
+                throw ElectricalSignoffError.numericFailure("non-finite elimination for net \(netID)")
+            }
             var pivotRow = pivot
             for row in (pivot + 1)..<count where abs(matrix[row][pivot]) > abs(matrix[pivotRow][pivot]) {
                 pivotRow = row
@@ -249,6 +280,46 @@ public struct PowerIntegrityNetworkSolver: Sendable {
                 rhs[row] -= factor * rhs[pivot]
             }
         }
+        for row in 0..<count {
+            var evaluated = 0.0
+            var scale = abs(originalRHS[row])
+            for column in 0..<count {
+                let term = originalMatrix[row][column] * rhs[column]
+                evaluated += term
+                scale += abs(term)
+            }
+            try ElectricalNumericValidation.requireFinite(evaluated, "solve residual")
+            try ElectricalNumericValidation.requireFinite(scale, "solve residual scale")
+            let residual = abs(evaluated - originalRHS[row])
+            let tolerance = 64 * Double.ulpOfOne * Double(max(1, count)) * max(1, scale)
+            guard residual.isFinite, tolerance.isFinite, residual <= tolerance else {
+                throw ElectricalSignoffError.numericFailure("solve residual exceeds roundoff budget for net \(netID)")
+            }
+        }
         return rhs
+    }
+
+    private func admitMatrix(nodeCount: Int, budget: ElectricalSolverBudget, workUnits: inout Int) throws {
+        // Account for original and mutating matrix storage, row metadata and RHS.
+        let square = try checkedProduct(nodeCount, nodeCount)
+        let matrixBytes = try checkedSum(checkedProduct(square, 16), checkedProduct(nodeCount, 64))
+        let work = try checkedSum(checkedProduct(checkedProduct(square, nodeCount), 4), checkedProduct(square, 4))
+        let totalWork = try checkedSum(workUnits, work)
+        guard matrixBytes <= budget.maximumMatrixByteCount, totalWork <= budget.maximumWorkUnitCount else {
+            throw ElectricalSignoffError.resourceLimit("matrix bytes \(matrixBytes), cumulative work \(totalWork)")
+        }
+        workUnits = totalWork
+    }
+
+    private func checkedProduct(_ lhs: Int, _ rhs: Int) throws -> Int {
+        let result = lhs.multipliedReportingOverflow(by: rhs)
+        guard !result.overflow else { throw ElectricalSignoffError.resourceLimit("solver budget arithmetic overflow") }
+        return result.partialValue
+    }
+
+    private func checkedSum(_ lhs: Int, _ rhs: Int) throws -> Int {
+        let result = lhs.addingReportingOverflow(rhs)
+        guard !result.overflow else { throw ElectricalSignoffError.resourceLimit("solver budget arithmetic overflow") }
+        return result.partialValue
     }
 }

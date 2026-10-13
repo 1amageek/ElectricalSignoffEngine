@@ -1,5 +1,6 @@
 import CircuiteFoundation
 import Foundation
+import PDKCore
 
 public actor LocalElectricalTopologyLoader: ElectricalTopologyLoading {
     private let artifactReader: any ElectricalArtifactReading
@@ -15,6 +16,7 @@ public actor LocalElectricalTopologyLoader: ElectricalTopologyLoading {
     }
 
     public func load(request: ElectricalSignoffRequest) async throws -> ElectricalSignoffInput {
+        try Task.checkCancellation()
         try request.validate()
         guard let topologyReference = request.topologyArtifact else {
             throw ElectricalSignoffError.missingTopologyArtifact
@@ -29,6 +31,8 @@ public actor LocalElectricalTopologyLoader: ElectricalTopologyLoading {
         for inputBinding in request.inputBindings where verifiedData[inputBinding.reference] == nil {
             do {
                 verifiedData[inputBinding.reference] = try await artifactReader.data(for: inputBinding)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw ElectricalSignoffError.artifactIntegrity(
                     path: inputBinding.materializationDescription,
@@ -51,6 +55,26 @@ public actor LocalElectricalTopologyLoader: ElectricalTopologyLoading {
         }
         try ElectricalTopologyValidator().validate(topology)
         try validateDigests(topology: topology, request: request)
+        guard let pdkData = verifiedData[request.pdk.manifest] else {
+            throw ElectricalSignoffError.missingArtifactBinding(identity: request.pdk.manifest.id.description)
+        }
+        let manifest: PDKManifest
+        do { manifest = try PDKManifestCodec.decode(data: pdkData) }
+        catch { throw ElectricalSignoffError.malformedTopology("PDK manifest decode failed: \(error.localizedDescription)") }
+        guard manifest.processID == request.pdk.processID, manifest.version == request.pdk.version else {
+            throw ElectricalSignoffError.insufficientTopology("PDK manifest process/version differs from the retained request")
+        }
+        let corners = Set(manifest.corners.map(\.cornerID))
+        guard !corners.isEmpty, topology.rulesByCorner.keys.allSatisfy({ corners.contains($0) }) else {
+            throw ElectricalSignoffError.insufficientTopology("topology rules are outside the declared PDK corner scope")
+        }
+        for condition in request.configuration.operatingConditions {
+            guard corners.contains(condition.pdkCornerID) else {
+                throw ElectricalSignoffError.insufficientTopology("PDK corner \(condition.pdkCornerID) is not declared")
+            }
+            _ = try topology.rules(for: condition)
+        }
+        try Task.checkCancellation()
 
         return ElectricalSignoffInput(
             request: request,

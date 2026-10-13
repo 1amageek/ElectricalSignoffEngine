@@ -17,6 +17,136 @@ import PhysicalDesignCore
 
 @Suite("ElectricalSignoffEngine native execution")
 struct EngineTests {
+    @Test("finite voltage overflow cannot become a clean PI report", .timeLimit(.minutes(1)))
+    func finiteVoltageOverflowRefusesSuccess() async throws {
+        var fixture = try FixtureProject.make(clean: true).changingTopology {
+            $0.sources[0].voltageV = 1e308
+        }
+        fixture.request.configuration.operatingConditions[0].supplyVoltageScale = 2
+        let result = try await DefaultPowerIntegrityEngine(support: .init(projectRoot: fixture.root)).execute(fixture.request)
+        #expect(result.status == .failed)
+        #expect(result.diagnostics.contains { $0.code.rawValue == "electrical.numeric.invalid" })
+        #expect(result.artifacts.isEmpty)
+    }
+
+    @Test("unknown corners cannot consume the typical rules", .timeLimit(.minutes(1)))
+    func unknownCornerRefusesSuccess() async throws {
+        var fixture = try FixtureProject.make(clean: true)
+        fixture.request.configuration.operatingConditions[0].pdkCornerID = "not-in-pdk"
+        let result = try await DefaultERCEngine(support: .init(projectRoot: fixture.root)).execute(fixture.request)
+        #expect(result.status == .blocked)
+        #expect(result.artifacts.isEmpty)
+    }
+
+    @Test("ERC missing voltage and ambiguous driver semantics are incomplete", .timeLimit(.minutes(1)), arguments: [false, true])
+    func incompleteERCSemanticsRefuseSuccess(driver: Bool) async throws {
+        let fixture = try FixtureProject.make(clean: true).changingTopology {
+            if driver {
+                $0.devices[0].isDriver = true
+                $0.devices[0].terminals["A"] = "FLOAT"
+                $0.nets.append(.init(id: "FLOAT", kind: .signal, nominalVoltageV: 0))
+            } else {
+                $0.devices[0].maxTerminalVoltageV = nil
+            }
+        }
+        let result = try await DefaultERCEngine(support: .init(projectRoot: fixture.root)).execute(fixture.request)
+        #expect(result.status == .blocked)
+        #expect(result.artifacts.isEmpty)
+    }
+
+    @Test("ESD arithmetic failure is distinct from persistence failure", .timeLimit(.minutes(1)))
+    func esdOverflowHasNumericFailure() async throws {
+        let fixture = try FixtureProject.make(clean: true).changingTopology {
+            $0.loads[0].staticCurrentA = 1e308
+            $0.loads[0].dynamicCurrentA = 1e308
+        }
+        let result = try await DefaultESDEngine(support: .init(projectRoot: fixture.root)).execute(fixture.request)
+        #expect(result.status == .failed)
+        #expect(result.diagnostics.contains { $0.code.rawValue == "electrical.numeric.invalid" })
+    }
+
+    @Test("typed terminal directions preserve output drive and expose floating inputs", .timeLimit(.minutes(1)))
+    func typedDriverDirectionsAreNotDeviceWide() async throws {
+        let fixture = try FixtureProject.make(clean: true).changingTopology {
+            $0.devices[0].isDriver = true
+            $0.devices[0].terminals["A"] = "FLOAT"
+            $0.devices[0].terminals["Y"] = "DRIVEN"
+            $0.devices[0].terminalDirections = ["VDD": .input, "VSS": .input, "A": .input, "Y": .output]
+            $0.nets.append(.init(id: "FLOAT", kind: .signal, nominalVoltageV: 0))
+            $0.nets.append(.init(id: "DRIVEN", kind: .signal, nominalVoltageV: 0))
+        }
+        let result = try await DefaultERCEngine(support: .init(projectRoot: fixture.root)).execute(fixture.request)
+        #expect(result.status == .completed)
+        #expect(result.payload.findings.filter { $0.code == "electrical.erc.floating-net" }.map(\.entity) == ["FLOAT"])
+    }
+
+    @Test("solver budgets admit the exact boundary and refuse one unit below", .timeLimit(.minutes(1)))
+    func solverBudgetBoundaries() throws {
+        let fixture = try FixtureProject.make(clean: true)
+        let topology = try JSONDecoder().decode(ElectricalTopology.self,
+            from: Data(contentsOf: fixture.root.appending(path: "electrical-topology.json")))
+        let solver = PowerIntegrityNetworkSolver()
+        let solution = try solver.solve(topology: topology, dynamic: false, activityScale: 0,
+            budget: .init(maximumMatrixByteCount: 80, maximumWorkUnitCount: 8))
+        #expect(abs((solution.nodeVoltages["vdd-load"] ?? 0) - 1.799) < 1e-12)
+        for budget in [ElectricalSolverBudget(maximumMatrixByteCount: 79, maximumWorkUnitCount: 8),
+                       ElectricalSolverBudget(maximumMatrixByteCount: 80, maximumWorkUnitCount: 7)] {
+            #expect(throws: ElectricalSignoffError.self) {
+                try solver.solve(topology: topology, dynamic: false, activityScale: 0, budget: budget)
+            }
+        }
+    }
+
+    @Test("direct axis cancellation remains cancellation", .timeLimit(.minutes(1)))
+    func directAxisCancellationIsNotBlocked() async throws {
+        let fixture = try FixtureProject.make(clean: true)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await DefaultERCEngine(support: .init(projectRoot: fixture.root)).execute(fixture.request)
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    private struct CancellingTopologyLoader: ElectricalTopologyLoading {
+        func load(request: ElectricalSignoffRequest) async throws -> ElectricalSignoffInput {
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw ElectricalSignoffError.artifactIntegrity(path: "fixture", status: "cancelled", message: "read cancelled")
+        }
+    }
+
+    @Test("cancellation during load cannot be wrapped as blocked integrity", .timeLimit(.minutes(1)))
+    func cancellationDuringLoadRemainsCancellation() async throws {
+        let fixture = try FixtureProject.make(clean: true)
+        let task = Task {
+            try await DefaultERCEngine(support: .init(loader: CancellingTopologyLoader())).execute(fixture.request)
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    @Test("completed decode rejects inconsistent finding counts and input identities", .timeLimit(.minutes(1)))
+    func completedEvidenceRejectsInconsistency() async throws {
+        let fixture = try FixtureProject.make(clean: true)
+        let result = try await DefaultERCEngine(support: .init(projectRoot: fixture.root)).execute(fixture.request)
+        let data = try JSONEncoder().encode(result)
+        var value = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var payload = try #require(value["payload"] as? [String: Any])
+        payload["violationCount"] = 1
+        value["payload"] = payload
+        let inconsistent = try JSONSerialization.data(withJSONObject: value)
+        #expect(throws: ElectricalSignoffError.self) {
+            try JSONDecoder().decode(ElectricalSignoffResult.self, from: inconsistent)
+        }
+        payload["violationCount"] = 0
+        var provenance = try #require(payload["provenance"] as? [String: Any])
+        provenance["inputArtifactIDs"] = ["different-input"]
+        payload["provenance"] = provenance
+        value["payload"] = payload
+        let mismatched = try JSONSerialization.data(withJSONObject: value)
+        #expect(throws: ElectricalSignoffError.self) {
+            try JSONDecoder().decode(ElectricalSignoffResult.self, from: mismatched)
+        }
+    }
+
     @Test("clean extracted topology completes every required axis", .timeLimit(.minutes(1)))
     func cleanTopologyCompletesAllAxes() async throws {
         let fixture = try FixtureProject.make(clean: true)
@@ -553,14 +683,28 @@ struct EngineTests {
 
 private struct FixtureProject: Sendable {
     let root: URL
-    let request: ElectricalSignoffRequest
+    var request: ElectricalSignoffRequest
+
+    func changingTopology(_ update: (inout ElectricalTopology) -> Void) throws -> FixtureProject {
+        var topology = try JSONDecoder().decode(ElectricalTopology.self,
+            from: Data(contentsOf: root.appending(path: "electrical-topology.json")))
+        update(&topology)
+        let binding = try Self.write(data: JSONEncoder().encode(topology), path: "electrical-topology.json",
+            kind: .other, format: .json, root: root, artifactID: "electrical-topology")
+        var copy = self
+        copy.request.topologyArtifact = binding.reference
+        copy.request.inputBindings = request.inputBindings.map { $0.logicalID == binding.logicalID ? binding : $0 }
+        return copy
+    }
 
     static func make(clean: Bool) throws -> FixtureProject {
         let root = URL(filePath: NSTemporaryDirectory()).appending(path: "electrical-signoff-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let pdkData = Data("fixture-pdk".utf8)
+        let pdkData = try PDKManifestCodec.encode(PDKManifest(processID: "fixture", version: "1",
+            corners: ["typical", "slow"].map { PDKCornerDefinition(cornerID: $0,
+                pvt: PDKPVTCondition(process: PDKProcessCorner(name: $0), voltage: 1.8, temperatureCelsius: 25)) }))
         let pdkDigest = try SHA256ContentDigester().digest(data: pdkData)
-        let topology = ElectricalTopology(
+        var topology = ElectricalTopology(
             designDigest: "design-fixture-v1",
             pdkDigest: pdkDigest.hexadecimalValue,
             layoutDigest: "layout-fixture-v1",
@@ -627,6 +771,7 @@ private struct FixtureProject: Sendable {
             ],
             rules: ElectricalTopology.RuleSet(maximumIRDropV: 0.18, maximumCurrentDensityAperSquareMicron: 1, maximumViaCurrentDensityAperSquareMicron: 1, minimumESDResistanceOhm: 1)
         )
+        topology.rulesByCorner = ["typical": topology.rules, "slow": topology.rules]
         let topologyData = try JSONEncoder().encode(topology)
         var topologyBinding = try write(
             data: topologyData,
