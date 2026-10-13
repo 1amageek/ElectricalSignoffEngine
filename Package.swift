@@ -3,23 +3,23 @@ import PackageDescription
 
 let circuiteFoundationDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/CircuiteFoundation.git",
-    revision: "ae88104c556f5802819713ed741f5b2fffffc2d9"
+    revision: "c952ac5ebe3c21bf0cbd6d6ac239130efd732b3a"
 )
 
 let logicDesignDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/LogicDesign.git",
-    revision: "8dac4be0992607caeeaecb4a41e68b6cb47f72bd"
+    revision: "1a19e56b48860e291e6f9ac5d0abbbfd9ee40562"
 )
 
-let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git", revision: "d827034e21b581443e52d7f6bb961b023ee26189"
+let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git", revision: "9dc4d40931e7c9f8172fa09353fe2f3abe5c0233"
 )
 
-let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "eaaddf9166bc05745de3ea6ec56b3d86406496f4"
+let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "83d4e6737c8fa2da843468224705e971997d42fd"
 )
 
 let pexEngineDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/PEXEngine.git",
-    revision: "132c2120fd1a32a6c65c6e09627ff5f06e1af4f6"
+    revision: "14a0e1fa9f44f4683bd59d078b2b46a481b3f4f3"
 )
 
 let package = Package(

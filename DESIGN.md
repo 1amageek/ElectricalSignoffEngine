@@ -161,3 +161,14 @@ The default solver budget is 64 MiB for two dense matrices/row metadata/RHS and
 budgets may vary; checked overflow and pre-allocation admission always apply.
 Changing defaults requires the independent-rail latency and exact budget-boundary
 proof. These are execution limits, not a process qualification claim.
+
+## Final Dependency Floor Compatibility
+
+The exact final Foundation, LogicDesign, PDKKit, PhysicalDesignEngine and PEXEngine
+selectors in Package.swift adopt the system-owned final floor. Production source
+and behavioral tests remain byte-identical to the Stage III native analysis
+candidate. The existing [native analysis contract](#stage-iii-native-analysis-contract)
+and topology-extraction law remain authoritative. Focused source JSON decoding,
+independent R/IR/J, report capture/reload and semantic/numerical refusals verify
+this adoption. DEF grammar qualification and final Host/Cockpit consumption are
+owned by their respective packages/system stages.
