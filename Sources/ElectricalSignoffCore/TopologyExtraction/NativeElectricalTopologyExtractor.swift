@@ -1,5 +1,6 @@
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 import PowerIntent
 import PDKCore
 import PhysicalDesignCore

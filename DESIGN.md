@@ -113,3 +113,12 @@ contract, not process qualification or unexecuted domain test coverage.
 ## Verification and Change Impact
 
 The package manifest consumes the [CoreSpice host deployment contract](../CoreSpice/DESIGN.md#responsibilities-and-boundaries) through its exact dependency closure. Changes to that contract require resolution and affected host-product verification.
+
+## Actual-Cell Host Contract Adoption
+
+This package adopts exact LogicDesign/TimingEngine/PhysicalDesignEngine host
+contracts through Package.swift. Foundation encoding of retained logical values
+is explicitly supplied by LogicDesignSerialization. Retained draft designs are
+not reinterpreted as checked actual-cell netlists or functional proofs. Domain
+algorithms and qualification policy remain unchanged; timeout-bounded host tests
+verify the consumed execution paths. No local override enters release metadata.

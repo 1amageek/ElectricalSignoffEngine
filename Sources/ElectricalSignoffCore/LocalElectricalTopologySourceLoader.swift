@@ -3,6 +3,7 @@ import CircuiteFoundationCrypto
 import CircuiteFoundationFoundation
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 import PDKCore
 import PEXCore
 import PEXParsers

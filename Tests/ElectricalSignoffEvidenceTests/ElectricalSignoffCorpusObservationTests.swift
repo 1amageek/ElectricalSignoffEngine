@@ -4,6 +4,7 @@ import ElectricalSignoffCore
 import ElectricalSignoffEngine
 import ElectricalSignoffEvidence
 import LogicIR
+import LogicDesignSerialization
 import PDKCore
 import PhysicalDesignCore
 import CircuiteFoundation

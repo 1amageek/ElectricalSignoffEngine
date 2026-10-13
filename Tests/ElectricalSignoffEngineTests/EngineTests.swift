@@ -4,6 +4,7 @@ import CircuiteFoundation
 import CircuiteFoundationCrypto
 import CircuiteFoundationFoundation
 import LogicIR
+import LogicDesignSerialization
 import PDKCore
 import PhysicalDesignCore
 @testable import ElectricalSignoffCore
