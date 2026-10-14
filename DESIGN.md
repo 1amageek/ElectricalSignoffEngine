@@ -181,3 +181,7 @@ remain unchanged. The direct JSON source consumer verifies the existing native
 width/R/IR/J and retained input/report contract after adoption. DRC failure
 execution remains Physical/DRC-owned; no electrical model, profile or qualification
 claim changes. Prior unaffected behavioral and actual CLI evidence is retained.
+
+The exact Physical selector also adopts the native LogicEngine closure after
+Legacy product removal. That removed path is outside this unchanged native JSON
+source profile; the same R/IR/J and artifact-binding consumer verifies readoption.

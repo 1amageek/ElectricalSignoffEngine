@@ -14,7 +14,7 @@ let logicDesignDependency: Package.Dependency = .package(
 let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git", revision: "9dc4d40931e7c9f8172fa09353fe2f3abe5c0233"
 )
 
-let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "2af4aa9f1d70f15abb3129c97c582e62e084f806"
+let physicalDesignEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PhysicalDesignEngine.git", revision: "d036013414372d2e64ca5bf0d3d806cb1012e04f"
 )
 
 let pexEngineDependency: Package.Dependency = .package(
