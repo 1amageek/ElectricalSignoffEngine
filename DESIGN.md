@@ -185,3 +185,12 @@ claim changes. Prior unaffected behavioral and actual CLI evidence is retained.
 The exact Physical selector also adopts the native LogicEngine closure after
 Legacy product removal. That removed path is outside this unchanged native JSON
 source profile; the same R/IR/J and artifact-binding consumer verifies readoption.
+
+## Public logic and physical dependencies
+
+Use the published PhysicalDesignEngine dependency selectors for the direct
+LogicDesign, CircuiteFoundation, PDKKit and PEXEngine products. Verify the
+exact resolved graph without local package overrides. The topology and
+measurement contracts remain unchanged. Check both source and canonical
+inputs, raw CLI results, immutable artifacts and refusal on incomplete
+analysis. Host adoption and process qualification remain separate decisions.
